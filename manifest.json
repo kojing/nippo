@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Outlook日報アシスタント",
+  "version": "0.4.0",
+  "description": "日報システムの未提出日について、Outlookの予定から業務時間とプロジェクト別の作業時間を作り、日報に入力して一時保存します",
+  "permissions": [
+    "scripting",
+    "storage",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "https://outlook.office.com/*",
+    "https://outlook.office365.com/*",
+    "https://outlook.cloud.microsoft/*",
+    "https://outlook.live.com/*",
+    "https://login.microsoftonline.com/*",
+    "https://login.microsoft.com/*",
+    "https://login.live.com/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "日報アシスタント"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
+}

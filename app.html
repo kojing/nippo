@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>日報まとめ</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="nippoApp" class="app">
+    <header class="app-top">
+      <div>
+        <h1>日報まとめ</h1>
+        <p class="muted" id="syncStatus"></p>
+      </div>
+      <div class="row wrap-row">
+        <button id="openOptions">オプション</button>
+        <button id="rerun">最初から読み直す</button>
+      </div>
+    </header>
+
+    <ol class="steps" id="steps" aria-label="進み具合"></ol>
+
+    <div id="banner" class="banner" hidden>
+      <div id="bannerText"></div>
+      <div class="row wrap-row">
+        <button id="bannerAction" class="primary"></button>
+        <button id="bannerRetry">もう一度試す</button>
+      </div>
+    </div>
+
+    <div class="layout">
+      <nav class="dates" aria-label="未提出の日">
+        <div class="dates-head"><span>未提出の日</span><span class="muted" id="datesCount"></span></div>
+        <ul id="dateList"></ul>
+      </nav>
+
+      <section class="detail" id="detail">
+        <div class="detail-head">
+          <div class="grow">
+            <h2 id="dTitle"></h2>
+            <p class="muted" id="dMeta"></p>
+          </div>
+          <div class="row wrap-row">
+            <button id="tryFill">入力だけ試す</button>
+            <button id="saveDay" class="primary">確認OK・入力して一時保存</button>
+          </div>
+        </div>
+
+        <div id="fillResult" class="result" hidden></div>
+        <ul id="dWarn" class="warns"></ul>
+
+        <div class="times">
+          <div><label for="tStart">業務開始</label><input type="time" id="tStart" step="300"></div>
+          <div><label for="tEnd">業務終了</label><input type="time" id="tEnd" step="300"></div>
+          <div><label for="tBreak">休憩（分）</label><input type="number" id="tBreak" min="0" step="5"></div>
+          <div class="worked"><span class="label">実働</span><b id="tWorked"></b></div>
+        </div>
+        <p class="muted note-line"><span id="tNote"></span> <button id="resetTimes" class="link" hidden>予定から計算し直す</button></p>
+
+        <div class="sub-head">
+          <h3>プロジェクト別の作業時間</h3>
+          <button id="resetAlloc" class="link" hidden>予定から計算し直す</button>
+        </div>
+        <div class="tablewrap">
+          <table class="alloc">
+            <thead><tr><th>コード</th><th>プロジェクト</th><th class="num">時間（h）</th></tr></thead>
+            <tbody id="allocBody"></tbody>
+            <tfoot><tr><td colspan="2">合計</td><td class="num" id="allocTotal"></td></tr></tfoot>
+          </table>
+        </div>
+
+        <div class="sub-head">
+          <h3>予定の分類</h3>
+          <span class="muted" id="reviewNote"></span>
+        </div>
+        <div class="tablewrap" id="reviewWrap">
+          <table class="events">
+            <thead><tr><th>時間</th><th>予定</th><th>業務区分</th><th>プロジェクト</th></tr></thead>
+            <tbody id="reviewBody"></tbody>
+          </table>
+        </div>
+        <details id="autoBox" class="fold">
+          <summary id="autoSummary"></summary>
+          <div class="tablewrap">
+            <table class="events">
+              <thead><tr><th>時間</th><th>予定</th><th>業務区分</th><th>プロジェクト</th></tr></thead>
+              <tbody id="autoBody"></tbody>
+            </table>
+          </div>
+        </details>
+        <details class="fold">
+          <summary>作業内容欄に入る文章</summary>
+          <pre id="content" class="out"></pre>
+        </details>
+      </section>
+    </div>
+
+    <footer class="app-foot">
+      <span class="muted">一時保存すると、その日の分類を覚えて次の予測に使います（Confluenceにも保存）。</span>
+      <button id="copyJson">この日をJSONでコピー</button>
+    </footer>
+  </div>
+
+  <script src="core.js"></script>
+  <script src="nippo-adapter.js"></script>
+  <script src="confluence.js"></script>
+  <script src="sync.js"></script>
+  <script src="env-chrome.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

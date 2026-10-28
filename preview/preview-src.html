@@ -1,0 +1,368 @@
+<title>Outlook日報アシスタント</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: 作業机に並ぶ窓。上に日報まとめ（拡張）、その下に模擬の日報システム、オプション、Confluenceの中身。 */
+:root {
+  --bg: #ffffff;
+  --page: #eceff4;
+  --surface: #f4f6f9;
+  --fg: #19202c;
+  --muted: #5d697b;
+  --line: #d4dae3;
+  --accent: #1d5fc4;
+  --accent-fg: #ffffff;
+  --warn-bg: #fff3dc;
+  --warn-fg: #7e4600;
+  --ok: #19744a;
+  --mock: #2f6f62;
+  --mock-bg: #eef6f3;
+  --font: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1d2129; --page: #14171d; --surface: #252a34; --fg: #e4e8ef; --muted: #98a2b3; --line: #343b48;
+    --accent: #6aa2f2; --accent-fg: #0c1320; --warn-bg: #3a2b12; --warn-fg: #f1c27a; --ok: #62c897;
+    --mock: #6cc3ae; --mock-bg: #1a2a27;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1d2129; --page: #14171d; --surface: #252a34; --fg: #e4e8ef; --muted: #98a2b3; --line: #343b48;
+  --accent: #6aa2f2; --accent-fg: #0c1320; --warn-bg: #3a2b12; --warn-fg: #f1c27a; --ok: #62c897;
+  --mock: #6cc3ae; --mock-bg: #1a2a27;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--page); color: var(--fg); font: 14px/1.6 var(--font);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+}
+.page { max-width: 1240px; margin: 0 auto; display: grid; gap: 44px; }
+.page > header h1 { font-size: clamp(24px, 4vw, 32px); line-height: 1.25; margin: 0; text-wrap: balance; }
+h1, h2, h3, h4 { margin: 0; text-wrap: balance; }
+p { margin: 0; }
+.lead { color: var(--muted); max-width: 70ch; margin-top: 8px; }
+.eyebrow { font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.sec-head { display: grid; gap: 4px; margin-bottom: 14px; }
+.sec-head h2 { font-size: 19px; }
+.sec-head p { color: var(--muted); max-width: 74ch; }
+code { font-family: var(--mono); font-size: .92em; background: var(--surface); padding: 0 4px; border-radius: 4px; }
+
+.flow { list-style: none; padding: 0; margin: 22px 0 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.flow li { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 2px; align-content: start; }
+.flow .n { font: 600 11px var(--mono); color: var(--muted); }
+.flow b { font-size: 13px; }
+.flow span:last-child { color: var(--muted); font-size: 12px; }
+.flow li.you { border-color: var(--accent); }
+@media (max-width: 900px) { .flow { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .flow { grid-template-columns: 1fr 1fr; } }
+
+/* 拡張の style.css 相当 */
+label, .label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+input[type=text], input[type=password], input[type=date], input[type=time], input[type=number], select, textarea {
+  width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px;
+}
+textarea { resize: vertical; }
+.code, textarea.code, input.code { font-family: var(--mono); font-size: 12px; }
+button { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-pressed=true] { background: var(--surface); border-color: var(--accent); }
+.row { display: flex; gap: 6px; align-items: center; }
+.row > .grow { flex: 1; min-width: 0; }
+.muted { color: var(--muted); font-size: 12px; }
+.banner { padding: 10px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-fg); display: grid; gap: 8px; font-size: 13px; }
+.chip { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 11px; white-space: nowrap; }
+
+/*APPCSS*/
+/*OPTCSS*/
+
+/* 窓 */
+.window { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 1px 0 var(--line), 0 14px 34px -20px rgba(20, 30, 50, .4); min-width: 0; transition: box-shadow .3s; }
+.window.flash { box-shadow: 0 0 0 3px var(--accent); }
+.chrome { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.dots { display: flex; gap: 5px; }
+.dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); display: block; }
+.url { flex: 1; min-width: 0; font: 12px var(--mono); color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app { padding: 18px; max-width: none; }
+.opt { padding: 18px; }
+.opt .bar { position: static; padding: 10px 0 0; margin-top: 12px; }
+.opt .wrap aside { top: 12px; }
+.dates ul { max-height: 560px; }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; align-items: start; }
+@media (max-width: 1040px) { .stage { grid-template-columns: 1fr; } }
+.side { display: grid; gap: 12px; position: sticky; top: 12px; }
+@media (max-width: 1040px) { .side { position: static; } }
+.card { padding: 14px; display: grid; gap: 10px; }
+.card .state { display: flex; gap: 8px; align-items: center; font-weight: 600; font-size: 13px; }
+.card .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn-fg); flex: none; }
+.card.on .dot { background: var(--ok); }
+.log { font: 11.5px/1.7 var(--mono); color: var(--muted); max-height: 180px; overflow: auto; border-top: 1px solid var(--line); padding-top: 8px; }
+.log div { overflow-wrap: anywhere; }
+
+/* 模擬の日報システム */
+.mock { background: var(--mock-bg); }
+.mock-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; background: var(--mock); color: var(--bg); flex-wrap: wrap; }
+.mock-bar b { font-size: 14px; letter-spacing: .04em; }
+.mock-bar span { font-size: 12px; opacity: .9; }
+.mock-body { padding: 16px; position: relative; }
+.m-list { width: 100%; border-collapse: collapse; background: var(--bg); border: 1px solid var(--line); font-size: 13px; }
+.m-list th, .m-list td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+.m-list th { font-size: 11px; color: var(--muted); font-weight: 500; background: var(--surface); }
+.m-list a { color: var(--mock); font-variant-numeric: tabular-nums; }
+.m-list .m-h { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.m-st { font-size: 11px; padding: 1px 8px; border-radius: 4px; border: 1px solid var(--line); }
+.m-st[data-st="未提出"] { color: var(--warn-fg); background: var(--warn-bg); border-color: transparent; }
+.m-st[data-st="一時保存"] { color: var(--mock); border-color: var(--mock); }
+.m-st[data-st="提出済"] { color: var(--muted); }
+.m-form { display: grid; gap: 10px; background: var(--bg); border: 1px solid var(--line); padding: 14px; }
+.m-form h4 { font-size: 14px; }
+.m-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 160px)); gap: 10px; }
+@media (max-width: 520px) { .m-grid { grid-template-columns: 1fr 1fr; } }
+.m-form label { margin: 0 0 3px; }
+.m-pj-wrap { overflow-x: auto; }
+.m-pj { border-collapse: collapse; width: 100%; max-width: 520px; }
+.m-pj th { font-size: 11px; color: var(--muted); font-weight: 500; text-align: left; padding: 4px; }
+.m-pj td { padding: 3px 4px; }
+.m-pj td:last-child { width: 110px; }
+.m-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.m-actions .m-save { background: var(--mock); border-color: var(--mock); color: var(--bg); }
+.m-toast { position: absolute; right: 16px; top: 12px; background: var(--mock); color: var(--bg); padding: 6px 12px; border-radius: 6px; font-size: 12px; }
+
+/* Confluence */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 820px) { .cols { grid-template-columns: 1fr; } }
+.panel { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.panel ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.panel h3 { font-size: 14px; }
+.props { width: 100%; border-collapse: collapse; font-size: 12px; }
+.props th, .props td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+.props th { color: var(--muted); font-weight: 500; }
+.props td { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.props-wrap { overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+</style>
+
+<div class="page">
+  <header>
+    <div class="eyebrow">Chrome拡張 · v0.4 プレビュー</div>
+    <h1>Outlook日報アシスタント</h1>
+    <p class="lead">日報システムで未提出の日を読み、その日のOutlookの予定から業務開始・終了、プロジェクト別の作業時間、予定の分類を作ります。確認したら日報システムに入力して一時保存し、分類はConfluenceに残して次の予測に使います。このページは拡張と同じコードを、模擬の日報システム・サンプルの予定表・仮想のConfluenceページで動かしています。</p>
+    <ol class="flow" aria-label="流れ">
+      <li><span class="n">1</span><b>日報をひらく</b><span>拡張アイコンから</span></li>
+      <li><span class="n">2</span><b>未提出を取得</b><span>日報システムの一覧から</span></li>
+      <li><span class="n">3</span><b>その日の予定を取得</b><span>Outlookの予定表から</span></li>
+      <li><span class="n">4</span><b>時間と分類を作る</b><span>開始・終了、プロジェクト別時間、分類</span></li>
+      <li class="you"><span class="n">5</span><b>確認して一時保存</b><span>あなたが見るのはここだけ</span></li>
+      <li><span class="n">6</span><b>分類を保存</b><span>Confluenceへ。次の予測に使う</span></li>
+    </ol>
+  </header>
+
+  <section id="appSection">
+    <div class="sec-head">
+      <div class="eyebrow">日報まとめ</div>
+      <h2>開くと自動で 1〜4 まで進みます</h2>
+      <p>このプレビューではOutlookが未ログインの状態から始まります。右のカードでサインインして「もう一度試す」を押すと、予定を読み込みます。確認できたら「確認OK・入力して一時保存」を押すと、下の日報システムに値が入って一時保存されます。</p>
+    </div>
+    <div class="stage">
+      <div class="window">
+        <div class="chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url">chrome-extension://…/app.html</div></div>
+        <!--APPBODY-->
+      </div>
+      <div class="side">
+        <div class="window card" id="outlookCard">
+          <div class="state"><span class="dot"></span><span id="olState">Outlook：未ログイン</span></div>
+          <p class="muted" id="olHint"></p>
+          <button id="olSignin" class="primary">サインイン完了（デモ）</button>
+          <div class="log" id="olLog" aria-live="polite"></div>
+        </div>
+        <div class="window card">
+          <div class="state"><span class="dot" style="background:var(--ok)"></span><span>ポップアップ</span></div>
+          <p class="muted" id="ppText"></p>
+          <button id="ppOpt">オプションを見る</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="eyebrow">日報システム（模擬）</div>
+      <h2>拡張が読み書きする画面</h2>
+      <p>実際の日報システムの代わりです。拡張はこの一覧から「未提出」の行を読み、入力ページの開始・終了・休憩・プロジェクトの行・作業内容に値を入れて、一時保存ボタンを押します。手で操作することもできます。</p>
+    </div>
+    <div class="window mock" id="mockNippo">
+      <div class="chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url" id="m-url"></div></div>
+      <div class="mock-bar"><b>社内日報システム</b><span>こうじ さん</span></div>
+      <div class="mock-body">
+        <div id="m-toast" class="m-toast" hidden role="status"></div>
+        <div id="m-list">
+          <table class="m-list">
+            <thead><tr><th>日付</th><th>状態</th><th>業務時間</th></tr></thead>
+            <tbody id="m-list-body"></tbody>
+          </table>
+        </div>
+        <form id="m-form" class="m-form" hidden onsubmit="return false">
+          <h4 id="m-date"></h4>
+          <div class="m-grid">
+            <div><label for="f-start">業務開始</label><input type="text" id="f-start" placeholder="09:00"></div>
+            <div><label for="f-end">業務終了</label><input type="text" id="f-end" placeholder="18:00"></div>
+            <div><label for="f-break">休憩（分）</label><input type="text" id="f-break" placeholder="60"></div>
+          </div>
+          <div class="m-pj-wrap">
+            <table class="m-pj">
+              <thead><tr><th>プロジェクト</th><th>作業時間（h）</th></tr></thead>
+              <tbody id="m-pj-body"></tbody>
+            </table>
+          </div>
+          <div><button type="button" id="f-addrow">＋ 行を追加</button></div>
+          <div><label for="f-content">作業内容</label><textarea id="f-content" rows="6"></textarea></div>
+          <div class="m-actions">
+            <button type="button" id="f-save" class="m-save">一時保存</button>
+            <button type="button" id="f-back">一覧に戻る</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section id="options">
+    <div class="sec-head">
+      <div class="eyebrow">オプション</div>
+      <h2>最初に一度だけ設定する画面</h2>
+      <p>日報システムの欄は、ここでは模擬の画面に合わせて設定済みです。「画面で選ぶ」を押すと、上の模擬日報システムで要素をクリックして指定し直せます。プロジェクトや勤務時間の決め方を変えて「保存」すると、日報まとめの計算もすぐ変わります。</p>
+    </div>
+    <div class="window">
+      <div class="chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url">chrome-extension://…/options.html</div></div>
+      <!--OPTBODY-->
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="eyebrow">Confluence Content Properties</div>
+      <h2>保存先ページに置かれるもの</h2>
+      <p>このプレビューでは仮想のページに保存しています。日報まとめで一時保存すると、自分用の分類データが書き込まれます。</p>
+    </div>
+    <div class="cols">
+      <div class="panel">
+        <h3>ページのプロパティ（仮想）</h3>
+        <div class="props-wrap">
+          <table class="props"><thead><tr><th>キー</th><th>分割</th><th>大きさ</th></tr></thead><tbody id="propsBody"></tbody></table>
+        </div>
+        <p class="muted">1つのプロパティの上限を超えると <code>.0</code> <code>.1</code> … と分けて書き、読むときに全部そろっているか確かめてからつなげます。</p>
+      </div>
+      <div class="panel">
+        <h3>中身</h3>
+        <ul>
+          <li><code>nippo.user.&lt;ユーザーキー&gt;</code>：一時保存した日の分類（予定のタイトル → プロジェクト・業務区分・回数）。日報まとめを開くと読み込み、次の予測に使います</li>
+          <li><code>nippo.shared</code>：日報システムの欄の指定、勤務時間の決め方、プロジェクトと業務区分。まとめ役がオプションから保存すると、ほかの人の拡張にも入ります</li>
+          <li>Outlookの予定の本文と、日報に入れた値はConfluenceに置きません</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>/*CORE*/</script>
+<script>/*ADAPTER*/</script>
+<script>/*CONFLUENCE*/</script>
+<script>/*SYNC*/</script>
+<script>/*DEMOENV*/</script>
+<script>window.NippoAppManualInit = true; window.NippoOptionsManualInit = true;</script>
+<script>/*APP*/</script>
+<script>/*OPTIONS*/</script>
+<script>
+(async function () {
+  const C = window.NippoCore;
+  const env = window.NippoEnv;
+  const demo = window.NippoDemo;
+  const $ = (id) => document.getElementById(id);
+
+  function log(msg) {
+    const p = document.createElement("div");
+    p.textContent = msg;
+    $("olLog").prepend(p);
+  }
+  function flash(el) {
+    el.classList.add("flash");
+    setTimeout(() => el.classList.remove("flash"), 1400);
+  }
+  function renderOutlook() {
+    const on = demo.outlookState.loggedIn;
+    $("outlookCard").classList.toggle("on", on);
+    $("olState").textContent = on ? "Outlook：ログイン済み" : "Outlook：未ログイン";
+    $("olHint").textContent = on
+      ? "予定表のタブを裏で週ごとに開いて読み取ります。"
+      : "実際には、拡張がMicrosoftのサインイン画面のタブを前面に出します。";
+    $("olSignin").textContent = on ? "ログアウト（デモ）" : "サインイン完了（デモ）";
+  }
+  $("olSignin").onclick = () => {
+    demo.outlookState.loggedIn = !demo.outlookState.loggedIn;
+    log(demo.outlookState.loggedIn ? "Outlookにサインインしました" : "Outlookからログアウトしました");
+    renderOutlook();
+  };
+  demo.outlookState.onShowLogin = () => {
+    $("outlookCard").scrollIntoView({ behavior: "smooth", block: "center" });
+    flash($("outlookCard"));
+    log("ログイン画面を表示");
+  };
+  demo.outlookState.onFetch = (d, unit) => {
+    log((unit === "day" ? "日" : "週") + "ビュー " + C.dateLabel(d) + " を読み取り");
+  };
+  demo.outlookState.onShowNippo = (msg) => {
+    if (msg) log("日報システム：" + msg);
+    if (!msg || /入力|選んで/.test(msg)) {
+      $("mockNippo").scrollIntoView({ behavior: "smooth", block: msg && /選んで/.test(msg) ? "center" : "start" });
+      flash($("mockNippo"));
+    }
+  };
+  demo.mock.onChange = (d) => log("日報システム：" + C.dateLabel(d) + " が一時保存になりました");
+
+  async function renderPopup() {
+    const data = await window.NippoSync.loadLocal(env);
+    const list = data.meta.list || [];
+    const saved = list.filter((x) => data.days[x.date] && data.days[x.date].status === "saved").length;
+    $("ppText").textContent = data.meta.listAt
+      ? "前回読んだ未提出 " + list.length + "日・一時保存済み " + saved + "日。「日報をひらく」でこの画面が開きます。"
+      : "「日報をひらく」でこの画面が開きます。";
+  }
+  $("ppOpt").onclick = () => $("options").scrollIntoView({ behavior: "smooth" });
+
+  function renderProps() {
+    const body = $("propsBody");
+    body.textContent = "";
+    const rows = [...demo.pageProps.values()].sort((a, b) => a.key.localeCompare(b.key));
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="3" style="font-family:inherit" class="muted">まだありません。日報まとめで一時保存すると書き込まれます</td></tr>';
+      return;
+    }
+    for (const p of rows) {
+      const tr = document.createElement("tr");
+      const size = window.NippoConfluence.bytes(JSON.stringify(p.value));
+      [p.key, (p.value.i + 1) + "/" + p.value.n, (size / 1024).toFixed(1) + " KB"].forEach((v) => {
+        const td = document.createElement("td"); td.textContent = v; tr.append(td);
+      });
+      body.append(tr);
+    }
+  }
+  env.store.onChanged(() => { renderPopup(); setTimeout(renderProps, 400); });
+  setInterval(renderProps, 1500);
+
+  demo.bindMock();
+  renderOutlook();
+  renderPopup();
+  renderProps();
+  log("Outlookは未ログインです");
+  await window.NippoOptions.init();
+  window.NippoApp.init();
+})();
+</script>

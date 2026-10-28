@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>日報アシスタント オプション</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<div id="nippoOptions" class="opt">
+  <header class="opt-top">
+    <div>
+      <h1>Outlook日報アシスタント オプション</h1>
+      <p class="hint">日報システムの画面、勤務時間の決め方、プロジェクトと業務区分を設定します。チームのまとめ役が一度設定してConfluenceに保存すれば、ほかの人はConfluenceの欄だけで使えます。</p>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <main>
+      <!-- 日報システム -->
+      <section>
+        <h2>日報システム</h2>
+        <p class="hint">日報システムの画面のどこを読み、どこに入れるかを指定します。「画面で選ぶ」を押すと日報システムのタブが前に出るので、その要素をクリックしてください。</p>
+
+        <h3>一覧ページ（未提出の日を読む）</h3>
+        <label for="nippoListUrl">一覧ページのURL</label>
+        <input type="text" id="nippoListUrl" class="code" placeholder="https://nippo.example.co.jp/reports">
+        <div id="pickList"></div>
+        <label for="nippoRowFilter">未提出と判断する文字（行にこの文字があれば対象。| で複数）</label>
+        <input type="text" id="nippoRowFilter">
+        <div class="row wrap-row" style="margin-top:8px">
+          <button id="testList">未提出を読んでみる</button>
+          <button id="openNippo">日報システムを開く</button>
+        </div>
+        <p id="listResult" class="muted test-result"></p>
+
+        <h3>入力ページ</h3>
+        <label for="nippoFormUrl">入力ページのURL（空なら一覧の行のリンクを開きます）</label>
+        <input type="text" id="nippoFormUrl" class="code" placeholder="https://nippo.example.co.jp/reports/edit?date={yyyy}-{mm}-{dd}">
+        <p class="hint">日付は <code>{yyyy}</code> <code>{mm}</code> <code>{dd}</code> <code>{m}</code> <code>{d}</code> <code>{yyyymmdd}</code> <code>{date}</code> で入ります。入力欄を選ぶときは、先に日報システムで入力ページを開いておいてください。</p>
+        <div id="pickForm"></div>
+
+        <h3>値の書き方</h3>
+        <div class="grid2">
+          <div>
+            <label for="nippoTimeFormat">開始・終了の時刻</label>
+            <select id="nippoTimeFormat">
+              <option value="HH:mm">09:30</option>
+              <option value="H:mm">9:30</option>
+              <option value="HHmm">0930</option>
+            </select>
+          </div>
+          <div>
+            <label for="nippoHoursFormat">プロジェクトの作業時間</label>
+            <select id="nippoHoursFormat">
+              <option value="decimal">1.5（時間）</option>
+              <option value="hmm">1:30</option>
+              <option value="minutes">90（分）</option>
+            </select>
+          </div>
+          <div>
+            <label for="nippoBreakFormat">休憩</label>
+            <select id="nippoBreakFormat">
+              <option value="minutes">60（分）</option>
+              <option value="hmm">1:00</option>
+              <option value="decimal">1（時間）</option>
+            </select>
+          </div>
+          <div>
+            <label for="nippoProjValue">プロジェクト欄に入れる値</label>
+            <select id="nippoProjValue">
+              <option value="code">プロジェクトコード</option>
+              <option value="name">プロジェクト名</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- 勤務時間 -->
+      <section>
+        <h2>業務開始・終了と作業時間</h2>
+        <div class="grid2">
+          <div>
+            <label for="workStartDefault">既定の業務開始</label>
+            <input type="time" id="workStartDefault" step="300">
+          </div>
+          <div>
+            <label for="workEndDefault">既定の業務終了</label>
+            <input type="time" id="workEndDefault" step="300">
+          </div>
+        </div>
+        <label for="workTimeMode">開始・終了の決め方</label>
+        <select id="workTimeMode">
+          <option value="wider">既定の時刻と予定の、早い開始・遅い終了</option>
+          <option value="events">最初の予定の開始・最後の予定の終了</option>
+          <option value="default">いつも既定の時刻</option>
+        </select>
+        <div class="grid2">
+          <div>
+            <label for="breakKeywords">休憩とみなす予定（1行に1つ）</label>
+            <textarea id="breakKeywords" rows="3" class="code"></textarea>
+          </div>
+          <div>
+            <label for="defaultBreakMin">休憩の予定がない日に引く休憩（分）</label>
+            <input type="number" id="defaultBreakMin" min="0" max="180" step="5">
+            <p class="hint">6時間を超える日だけ引きます。</p>
+          </div>
+        </div>
+        <div class="grid2">
+          <div>
+            <label for="gapMode">予定の入っていない時間</label>
+            <select id="gapMode">
+              <option value="largest">いちばん長いプロジェクトに入れる</option>
+              <option value="project">決めたプロジェクトに入れる</option>
+              <option value="none">どこにも入れない</option>
+            </select>
+          </div>
+          <div id="gapProjectBox">
+            <label for="gapProject">入れるプロジェクト</label>
+            <select id="gapProject"></select>
+          </div>
+        </div>
+        <label for="roundUnit">作業時間の単位</label>
+        <select id="roundUnit" style="max-width:220px">
+          <option value="1">1分</option>
+          <option value="5">5分</option>
+          <option value="10">10分</option>
+          <option value="15">15分（0.25h）</option>
+          <option value="30">30分（0.5h）</option>
+        </select>
+        <p class="hint">合計が実働時間に合うように、端数を調整して丸めます。</p>
+      </section>
+
+      <!-- プロジェクト -->
+      <section>
+        <h2>プロジェクト</h2>
+        <p class="hint">予定のタイトルにキーワードが含まれると、そのプロジェクトになります（上から順に判定。<code>/正規表現/</code> も可）。コードは日報システムのプロジェクトコードと同じにしてください。</p>
+        <div id="projs" class="rules"></div>
+        <div class="row" style="margin-top:8px"><button id="addProj">プロジェクトを追加</button></div>
+        <label for="defaultProject">どれにも当てはまらない場合</label>
+        <input type="text" id="defaultProject">
+      </section>
+
+      <!-- 業務区分 -->
+      <section>
+        <h2>業務区分</h2>
+        <div id="cats" class="rules nocode"></div>
+        <div class="row" style="margin-top:8px"><button id="addCat">区分を追加</button></div>
+        <div class="grid2">
+          <div>
+            <label for="defaultCategory">どれにも当てはまらない場合</label>
+            <input type="text" id="defaultCategory">
+          </div>
+          <div>
+            <label for="matchFields">判定に使う項目</label>
+            <select id="matchFields">
+              <option value="title">タイトルのみ</option>
+              <option value="title+location">タイトル＋場所</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- Confluence -->
+      <section>
+        <h2>Confluence</h2>
+        <p class="hint">一時保存した日の分類（どの予定をどのプロジェクト・区分にしたか）を、このページのContent Propertiesに自分用として保存し、次の予測に使います。日報システムの設定・プロジェクト・業務区分はチーム共有として保存できます。ブラウザでConfluenceにログインしていて、ページの編集権限があることが必要です。</p>
+        <label for="confluenceBaseUrl">ConfluenceのURL</label>
+        <input type="text" id="confluenceBaseUrl" class="code" placeholder="https://confluence.example.co.jp">
+        <label for="confluencePageId">保存先ページのID</label>
+        <input type="text" id="confluencePageId" class="code" placeholder="例: 123456789（ページ情報のURLの pageId=）">
+        <div class="row wrap-row" style="margin-top:10px">
+          <button id="cfTest">接続を確認</button>
+          <button id="cfLoad">チームの設定を読み込む</button>
+          <button id="cfSave">この設定をチームの設定として保存</button>
+        </div>
+        <div id="cfConfirm" class="confirm" hidden>
+          <span>チームの設定を上書きします。ほかの人の日報まとめにも反映されます。</span>
+          <button id="cfSaveYes" class="danger">上書きする</button>
+          <button id="cfSaveNo">やめる</button>
+        </div>
+        <p id="cfStatus" class="muted test-result"></p>
+      </section>
+
+      <!-- 学習 -->
+      <section>
+        <h2>覚えている分類</h2>
+        <p class="hint">日報まとめで一時保存すると増えます。予測の順番は、同じタイトルで保存した分類 → キーワード → 似たタイトルで保存した分類です。</p>
+        <div class="row" style="margin-top:8px">
+          <span class="grow muted" id="learnedCount"></span>
+          <input type="text" id="learnedFilter" placeholder="絞り込み" aria-label="絞り込み" style="max-width:180px">
+          <button id="clearLearned">すべて忘れる</button>
+        </div>
+        <div id="clearConfirm" class="confirm" hidden>
+          <span>覚えている分類をすべて削除します。Confluenceの自分用データも空になります。</span>
+          <button id="clearYes" class="danger">削除する</button>
+          <button id="clearNo">やめる</button>
+        </div>
+        <div class="tablewrap learned-wrap">
+          <table class="learned"><thead><tr><th>予定のタイトル</th><th>プロジェクト</th><th>業務区分</th><th>回数</th><th>最終</th><th></th></tr></thead><tbody id="learnedBody"></tbody></table>
+        </div>
+      </section>
+
+      <!-- 詳細 -->
+      <details class="more">
+        <summary>詳細設定（Outlookの読み取り・作業内容の文章・予測・書き出し）</summary>
+
+        <section>
+          <h2>Outlookの読み取り</h2>
+          <span class="label">取得のしかた</span>
+          <div class="radio">
+            <label><input type="radio" name="fetchUnit" value="week"> 週ごと（日付が読めなければ自動で1日ずつ）</label>
+            <label><input type="radio" name="fetchUnit" value="day"> いつも1日ずつ</label>
+          </div>
+          <span class="label">読み取り方</span>
+          <div class="radio">
+            <label><input type="radio" name="extractMode" value="aria"> 自動（予定の読み上げラベル）</label>
+            <label><input type="radio" name="extractMode" value="selector"> CSSセレクタを指定</label>
+          </div>
+          <div id="selectorBox">
+            <label for="customSelector">CSSセレクタ</label>
+            <input type="text" id="customSelector" class="code">
+            <div class="radio" style="margin-top:8px">
+              <label><input type="radio" name="readFrom" value="aria"> aria-labelを読む</label>
+              <label><input type="radio" name="readFrom" value="text"> 表示テキストを読む</label>
+            </div>
+          </div>
+          <div class="check">
+            <label><input type="checkbox" id="excludeCanceled"> キャンセル済みを除く</label>
+            <label><input type="checkbox" id="excludeAllDay"> 終日の予定を除く</label>
+          </div>
+          <label for="excludeKeywords">無視する予定（1行に1つ）</label>
+          <textarea id="excludeKeywords" rows="2" class="code"></textarea>
+        </section>
+
+        <section>
+          <h2>作業内容欄の文章</h2>
+          <div class="vars">
+            予定1行: <code>{start}</code> <code>{end}</code> <code>{time}</code> <code>{title}</code> <code>{location}</code> <code>{category}</code> <code>{project}</code> <code>{projectCode}</code> <code>{hours}</code><br>
+            プロジェクト見出し: <code>{project}</code> <code>{projectCode}</code> <code>{hours}</code><br>
+            全体: <code>{eventsByProject}</code> <code>{events}</code> <code>{projects}</code> <code>{categories}</code> <code>{date}</code> <code>{workStart}</code> <code>{workEnd}</code> <code>{workedHours}</code><br>
+            値があるときだけ出す: <code>{location:（%）}</code>
+          </div>
+          <label for="lineTemplate">予定1行</label>
+          <input type="text" id="lineTemplate" class="code">
+          <label for="allDayLineTemplate">終日の予定1行</label>
+          <input type="text" id="allDayLineTemplate" class="code">
+          <label for="projectHeaderTemplate">プロジェクトの見出し</label>
+          <input type="text" id="projectHeaderTemplate" class="code">
+          <label for="contentTemplate">作業内容欄の全体</label>
+          <textarea id="contentTemplate" rows="4" class="code"></textarea>
+        </section>
+
+        <section>
+          <h2>予測</h2>
+          <div class="check"><label><input type="checkbox" id="learnEnabled"> 覚えた分類から予測する</label></div>
+          <div class="grid2">
+            <div>
+              <label for="learnThreshold">似ているとみなす度合い（0.3〜0.95）</label>
+              <input type="number" id="learnThreshold" min="0.3" max="0.95" step="0.05">
+            </div>
+            <div>
+              <label for="learnMaxEntries">覚えておく件数の上限</label>
+              <input type="number" id="learnMaxEntries" min="50" max="3000" step="50">
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h2>設定の書き出し・読み込み</h2>
+          <div class="row wrap-row">
+            <button id="export">設定を書き出す</button>
+            <button id="import">設定を読み込む</button>
+            <input type="file" id="importFile" accept="application/json" hidden>
+            <button id="reset">初期値に戻す</button>
+          </div>
+        </section>
+      </details>
+    </main>
+
+    <aside>
+      <h2>今日の予定で見ると</h2>
+      <p class="muted" id="pvSource"></p>
+      <div class="pv-times" id="pvTimes"></div>
+      <div class="tablewrap"><table class="pv-alloc"><thead><tr><th>コード</th><th>プロジェクト</th><th class="num">時間</th></tr></thead><tbody id="pvAlloc"></tbody></table></div>
+      <ul id="pvWarn" class="pv-warn"></ul>
+      <span class="label">日報システムに入る値</span>
+      <div class="tablewrap"><table class="pv-fields"><tbody id="pvFields"></tbody></table></div>
+      <span class="label">予定の分類</span>
+      <div class="tablewrap"><table class="parsed" id="parsed"></table></div>
+    </aside>
+  </div>
+
+  <div class="bar">
+    <span id="saveStatus" class="muted"></span>
+    <button id="save" class="primary">保存</button>
+  </div>
+</div>
+
+  <script src="core.js"></script>
+  <script src="nippo-adapter.js"></script>
+  <script src="confluence.js"></script>
+  <script src="sync.js"></script>
+  <script src="env-chrome.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="style.css">
+<style>
+  body { width: 320px; padding: 14px; display: grid; gap: 10px; }
+  .count { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+  .count b { font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .actions { display: grid; gap: 6px; }
+  .actions button { width: 100%; padding: 9px; }
+</style>
+</head>
+<body>
+  <h1>Outlook日報アシスタント</h1>
+  <div id="banner" class="banner" hidden>
+    <div id="bannerText"></div>
+    <button id="bannerAction" class="primary"></button>
+  </div>
+  <div class="count">
+    <span class="muted">前回読んだ未提出の日</span>
+    <b id="count">―</b>
+    <span class="muted" id="countDetail"></span>
+  </div>
+  <div class="actions">
+    <button id="openApp" class="primary">日報をひらく</button>
+    <button id="openOptions">オプション</button>
+  </div>
+  <script src="core.js"></script>
+  <script src="nippo-adapter.js"></script>
+  <script src="confluence.js"></script>
+  <script src="sync.js"></script>
+  <script src="env-chrome.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
