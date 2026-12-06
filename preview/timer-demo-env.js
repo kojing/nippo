@@ -64,7 +64,11 @@
     fetchEvents: async (date) => {
       await new Promise((r) => setTimeout(r, 600));
       const d = (read() || {}).days || {};
-      if (date !== T.dateStr(Date.now())) return [   // 今日以外は昼間の決まった会議
+      const td = T.dateStr(Date.now());
+      if (date === T.addDays(td, 2)) return [{ title: "午前休", allDay: true, category: "" }, { title: "UI定例 #14", start: "15:00", end: "16:00", category: "会議" }];
+      if (date === T.addDays(td, 3)) return [{ title: "有給休暇", allDay: true, category: "" }];
+      if (date !== td) return [   // 今日以外は昼間の決まった会議
+        { title: "お昼", start: "12:30", end: "13:30", category: "", isBreak: true },
         { title: "朝会", start: "09:45", end: "10:00", category: "会議" },
         { title: "UI定例 #13", start: "13:30", end: "14:30", category: "会議" },
         { title: "1on1", start: "16:00", end: "16:30", category: "会議" }

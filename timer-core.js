@@ -27,7 +27,8 @@
       version: 1,
       settings: {
         start: "09:30", end: "18:30", lunch: true, lunchStart: "12:00", lunchEnd: "13:00",
-        pomo: false, focusMin: 25, logRoundMin: 5, viewPageId: "", workTypes: "プロジェクト業務、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
+        pomo: false, focusMin: 25, logRoundMin: 5, viewPageId: "",
+        leaveFull: "全休、一日休、終日休、有給、有休、年休、休暇、代休、振休、特休", leaveAm: "午前休、午前半休、AM休", leavePm: "午後休、午後半休、PM休", workTypes: "プロジェクト業務、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
       },
       tasks: [],
       days: {},
@@ -170,6 +171,47 @@
     return p;
   }
   function deletePlan(state, date, id) { const d = day(state, date); d.plans = (d.plans || []).filter((x) => x.id !== id); }
+  // ---------- Outlookのお昼・休み（一日休・午前休・午後休） ----------
+  const words = (s) => String(s || "").split(/[、,\n]+/).map((x) => x.trim()).filter(Boolean);
+  function classifyLeave(state, title) {
+    const st = state.settings, t = String(title || "");
+    if (words(st.leaveAm).some((w) => t.includes(w))) return "am";
+    if (words(st.leavePm).some((w) => t.includes(w))) return "pm";
+    if (words(st.leaveFull).some((w) => t.includes(w))) return /午前|AM/i.test(t) ? "am" : /午後|PM/i.test(t) ? "pm" : "full";
+    return "";
+  }
+  const isLunchEvent = (e) => !!e.isBreak || /昼休|お昼|ランチ|lunch/i.test(e.title || "");
+  // お昼の予定はその日の昼休みに、休みの予定は勤務時間に反映し、残りの予定を返す。
+  // 勤務時間を手で変えた日（manual）は勤務時間を変えない
+  function applyDayEvents(state, date, events) {
+    const d = day(state, date);
+    if (d.baseStart == null) { d.baseStart = d.start; d.baseEnd = d.end; }
+    let lunch = null;
+    const leaves = [], rest = [];
+    for (const e of events) {
+      if (e.canceled) continue;
+      const lk = classifyLeave(state, e.title);
+      if (lk) { leaves.push({ kind: lk, e }); continue; }
+      if (!e.allDay && e.start && e.end && isLunchEvent(e)) { if (!lunch) lunch = e; continue; }
+      rest.push(e);
+    }
+    if (d.manual) return rest;
+    if (lunch) d.lunch = { start: lunch.start, end: lunch.end, outlook: true };
+    d.start = d.baseStart; d.end = d.baseEnd; d.leave = null;
+    if (leaves.length) {
+      const ks = leaves.map((x) => x.kind);
+      const kind = ks.includes("full") || (ks.includes("am") && ks.includes("pm")) ? "full" : ks[0];
+      const e = leaves.find((x) => x.kind === kind || kind === "full").e;
+      d.leave = { kind, title: e.title };
+      const ls = d.lunch ? d.lunch.start : "12:00", le = d.lunch ? d.lunch.end : "13:00";
+      if (kind === "full") d.end = d.start;                                     // 働く時間なし
+      else if (kind === "am") d.start = !e.allDay && e.end && toMin(e.end) > toMin(d.start) ? (toMin(e.end) >= toMin(ls) ? (toMin(e.end) <= toMin(le) ? le : e.end) : e.end) : le;
+      else if (kind === "pm") d.end = !e.allDay && e.start && toMin(e.start) < toMin(d.end) ? (toMin(e.start) >= toMin(ls) && toMin(e.start) <= toMin(le) ? ls : e.start) : ls;
+    }
+    return rest;
+  }
+  const LEAVE_LABEL = { full: "お休み", am: "午前休", pm: "午後休" };
+
   // 終業時刻を過ぎているか（今日の作業を始めてよいか）
   function afterEnd(state, now) {
     const date = dateStr(now);
@@ -499,7 +541,7 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, autoStop, autoPlan, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,

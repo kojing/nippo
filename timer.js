@@ -51,7 +51,8 @@
     $("hsLunchS").value = d.lunch ? d.lunch.start : st.lunchStart;
     $("hsLunchE").value = d.lunch ? d.lunch.end : st.lunchEnd;
   }
-  function setDay(patch) { mut((s) => Object.assign(T.day(s, today()), patch)); }
+  // 勤務時間を手で変えたら、その日はOutlookの休みで上書きしない
+  function setDay(patch) { mut((s) => Object.assign(T.day(s, today()), patch, { manual: true })); }
   $("hsStart").onchange = (e) => e.target.value && setDay({ start: e.target.value });
   $("hsEnd").onchange = (e) => e.target.value && setDay({ end: e.target.value });
   const lunchChange = () => setDay({ lunch: $("hsLunch").checked ? { start: $("hsLunchS").value, end: $("hsLunchE").value } : null });
@@ -162,11 +163,16 @@
     $("dNext").disabled = date >= T.addDays(realToday(), AHEAD);
     $("dPrev").disabled = date <= T.addDays(realToday(), -(T.KEEP_DAYS - 1));
     document.body.classList.toggle("past", isPast() || isFuture());
-    $("hHours").textContent = d.start + "–" + d.end + (d.lunch ? "" : "（昼休みなし）") + " ✎";
+    $("hHours").textContent = (d.leave ? T.LEAVE_LABEL[d.leave.kind] + " " : "") + (d.leave && d.leave.kind === "full" ? "" : d.start + "–" + d.end) + (d.lunch ? "" : "（昼休みなし）") + " ✎";
     if (!$("hoursCard").hidden) renderHours(d);
 
     const sm = T.summary(S, date, now);
-    if (isFuture()) {
+    if (d.leave && d.leave.kind === "full" && !sm.worked) {
+      $("heroLabel").textContent = d.leave.title;
+      $("mUsable").textContent = "お休み";
+      $("hero").classList.remove("over");
+      $("mSub").textContent = "Outlookの予定から";
+    } else if (isFuture()) {
       // 先の日：勤務時間のうち、会議・昼休み・予約で埋まっていない時間
       const free = sm.r.segs.filter((x) => x.type === "free" && x.a >= sm.r.ws && x.b <= sm.r.we).reduce((n, x) => n + x.b - x.a, 0);
       const planned = sm.r.segs.filter((x) => x.type === "plan").reduce((n, x) => n + x.b - x.a, 0);
@@ -353,7 +359,9 @@
       vt.addEventListener("pointerup", up);
       vt.addEventListener("pointercancel", up);
     };
-    if (!isFuture() && !segs.some((x) => !x.future && x.type !== "free")) vt.append(el("div", { class: "vt-empty", text: "まだ記録がありません" }));
+    const dd = T.day(S, today());
+    if (dd.leave && dd.leave.kind === "full" && !segs.length) vt.append(el("div", { class: "vt-empty", text: "お休み（" + dd.leave.title + "）" }));
+    else if (!isFuture() && !segs.some((x) => !x.future && x.type !== "free")) vt.append(el("div", { class: "vt-empty", text: "まだ記録がありません" }));
   }
 
   // 予約の枠の上下の端をドラッグして時刻を変える
@@ -613,8 +621,9 @@
       const from = first ? null : Math.floor(T.minOfDay(env.now()));
       let r;
       await mut((s) => {
-        const meets = evs.filter((e) => !workCats.includes(e.category));
-        evs.filter((e) => workCats.includes(e.category) && !e.allDay && (from == null || T.toMin(e.start) >= from)).forEach((e) => T.addTask(s, e.title, e.project));
+        const rest = T.applyDayEvents(s, date, evs);   // お昼・休みは勤務時間に反映
+        const meets = rest.filter((e) => !workCats.includes(e.category));
+        rest.filter((e) => workCats.includes(e.category) && !e.allDay && (from == null || T.toMin(e.start) >= from)).forEach((e) => T.addTask(s, e.title, e.project));
         r = T.mergeMeetings(s, date, meets, from);
       });
       const via = evs.source === "screen" ? "（画面から：他の人の予定が混ざることがあります）" : "";
@@ -669,7 +678,7 @@
 
   // ---------- 設定 ----------
   $("hSettings").onclick = () => { $("settingsCard").hidden = !$("settingsCard").hidden; render(); if (!$("settingsCard").hidden) $("settingsCard").scrollIntoView({ behavior: "smooth" }); };
-  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sIdle: "idleMin", sRound: "roundMin", sLogRound: "logRoundMin", sWorkCats: "workCats", sTypes: "workTypes", sReport: "reportPageId", sView: "viewPageId" };
+  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sIdle: "idleMin", sRound: "roundMin", sLogRound: "logRoundMin", sWorkCats: "workCats", sTypes: "workTypes", sLeaveFull: "leaveFull", sLeaveAm: "leaveAm", sLeavePm: "leavePm", sReport: "reportPageId", sView: "viewPageId" };
   const CHK = { sLunch: "lunch", sAuto: "autoOutlook" };
   async function renderArchive() {
     const pend = Object.values(T.pendingByMonth(S)).reduce((n, m) => n + Object.keys(m).length, 0);
