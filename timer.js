@@ -24,10 +24,12 @@
   const realToday = () => T.dateStr(env.now());
   const today = () => viewDate || realToday();
   const isPast = () => !!viewDate && viewDate < realToday();
+  const isFuture = () => !!viewDate && viewDate > realToday();
+  const AHEAD = 7;   // 先の予定は7日先まで組める
   function goDay(n) {
-    const t = realToday(), min = T.addDays(t, -(T.KEEP_DAYS - 1));
+    const t = realToday(), min = T.addDays(t, -(T.KEEP_DAYS - 1)), max = T.addDays(t, AHEAD);
     let d = n === 0 ? t : T.addDays(today(), n);
-    if (d > t) d = t; if (d < min) d = min;
+    if (d > max) d = max; if (d < min) d = min;
     viewDate = d === t ? "" : d;
     closeSheet && sheetCtx && closeSheet();
     render();
@@ -156,15 +158,23 @@
     const date = today();
     const d = T.day(S, date);
     $("hDate").textContent = T.dateLabel(date);
-    $("dToday").hidden = !isPast();
-    $("dNext").disabled = !isPast();
+    $("dToday").hidden = !viewDate;
+    $("dNext").disabled = date >= T.addDays(realToday(), AHEAD);
     $("dPrev").disabled = date <= T.addDays(realToday(), -(T.KEEP_DAYS - 1));
-    document.body.classList.toggle("past", isPast());
+    document.body.classList.toggle("past", isPast() || isFuture());
     $("hHours").textContent = d.start + "–" + d.end + (d.lunch ? "" : "（昼休みなし）") + " ✎";
     if (!$("hoursCard").hidden) renderHours(d);
 
     const sm = T.summary(S, date, now);
-    if (isPast()) {
+    if (isFuture()) {
+      // 先の日：勤務時間のうち、会議・昼休み・予約で埋まっていない時間
+      const free = sm.r.segs.filter((x) => x.type === "free" && x.a >= sm.r.ws && x.b <= sm.r.we).reduce((n, x) => n + x.b - x.a, 0);
+      const planned = sm.r.segs.filter((x) => x.type === "plan").reduce((n, x) => n + x.b - x.a, 0);
+      $("heroLabel").textContent = "空き時間";
+      $("mUsable").textContent = T.dur(free);
+      $("hero").classList.remove("over");
+      $("mSub").textContent = "会議 " + T.dur(sm.futureMeeting) + "・予約 " + T.dur(planned) + "・" + d.start + "–" + d.end;
+    } else if (isPast()) {
       // 過去の日：その日の実働を大きく
       $("heroLabel").textContent = "実働";
       $("mUsable").textContent = T.dur(sm.worked);
@@ -343,7 +353,7 @@
       vt.addEventListener("pointerup", up);
       vt.addEventListener("pointercancel", up);
     };
-    if (!segs.some((x) => !x.future && x.type !== "free")) vt.append(el("div", { class: "vt-empty", text: "まだ記録がありません" }));
+    if (!isFuture() && !segs.some((x) => !x.future && x.type !== "free")) vt.append(el("div", { class: "vt-empty", text: "まだ記録がありません" }));
   }
 
   // 予約の枠の上下の端をドラッグして時刻を変える
@@ -599,7 +609,7 @@
       const date = today();
       const evs = await env.fetchEvents(date);
       const workCats = String(S.settings.workCats || "").split(/[、,\s]+/).filter(Boolean);
-      const first = !T.day(S, date).fetchedAt || date < realToday();
+      const first = !T.day(S, date).fetchedAt || date !== realToday();
       const from = first ? null : Math.floor(T.minOfDay(env.now()));
       let r;
       await mut((s) => {

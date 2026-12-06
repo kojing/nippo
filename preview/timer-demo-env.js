@@ -64,6 +64,11 @@
     fetchEvents: async (date) => {
       await new Promise((r) => setTimeout(r, 600));
       const d = (read() || {}).days || {};
+      if (date !== T.dateStr(Date.now())) return [   // 今日以外は昼間の決まった会議
+        { title: "朝会", start: "09:45", end: "10:00", category: "会議" },
+        { title: "UI定例 #13", start: "13:30", end: "14:30", category: "会議" },
+        { title: "1on1", start: "16:00", end: "16:30", category: "会議" }
+      ];
       const st = d[date] ? T.toMin(d[date].start) : nowMin() - 280;
       return events(st, true);
     },
