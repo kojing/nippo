@@ -170,20 +170,6 @@
       $("nTime").textContent = "";
     }
     $("nStop").hidden = !run;
-    const p = S.pomo;
-    const bar = $("pomoBar");
-    if (S.settings.pomo && p && (p.phase === "focus" || p.phase === "rest")) {
-      const total = (p.phase === "focus" ? S.settings.focusMin : S.settings.restMin) * T.MIN;
-      const left = Math.max(0, p.end - now);
-      bar.hidden = false;
-      bar.classList.toggle("rest", p.phase === "rest");
-      $("pomoFill").style.width = (100 * (1 - left / total)).toFixed(1) + "%";
-      bar.title = "集中 のこり " + T.dur(left / T.MIN);
-      if (left === 0) {
-        // バックグラウンドが動いていない環境（プレビュー）用
-        if (env.demo) mut((s) => { s.pomo.phase = p.phase === "focus" ? "focusDone" : "restDone"; });
-      }
-    } else bar.hidden = true;
   }
 
   function renderPrompts() {
@@ -486,8 +472,8 @@
 
   // ---------- 設定 ----------
   $("hSettings").onclick = () => { $("settingsCard").hidden = !$("settingsCard").hidden; render(); if (!$("settingsCard").hidden) $("settingsCard").scrollIntoView({ behavior: "smooth" }); };
-  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sFocus: "focusMin", sIdle: "idleMin", sRound: "roundMin", sWorkCats: "workCats", sReport: "reportPageId" };
-  const CHK = { sPomo: "pomo", sLunch: "lunch", sAuto: "autoOutlook" };
+  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sIdle: "idleMin", sRound: "roundMin", sWorkCats: "workCats", sReport: "reportPageId" };
+  const CHK = { sLunch: "lunch", sAuto: "autoOutlook" };
   async function renderArchive() {
     const pend = Object.values(T.pendingByMonth(S)).reduce((n, m) => n + Object.keys(m).length, 0);
     const local = Object.keys(S.days).length;

@@ -31,7 +31,6 @@
     );
     a.last = Date.now();
     T.mergeMeetings(s, date, events(st).filter((e) => e.category !== "制作"));
-    s.pomo = { phase: "focus", end: Date.now() + 9 * T.MIN, taskId: a.id };
     return s;
   }
   // updated=true のときは「Outlook側で予定が変わった」想定（会議が1つ増え、1on1が延びる）

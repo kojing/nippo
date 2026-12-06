@@ -27,7 +27,7 @@
       version: 1,
       settings: {
         start: "09:30", end: "18:30", lunch: true, lunchStart: "12:00", lunchEnd: "13:00",
-        pomo: true, focusMin: 25, reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
+        pomo: false, focusMin: 25, reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
       },
       tasks: [],
       days: {},
@@ -44,6 +44,8 @@
     s.tasks.forEach((t) => { t.kind = kindOf(t.kind); });
     s.days = s.days || {};
     s.archive = s.archive || {};
+    s.settings.pomo = false;   // ポモドーロはやめた（古い設定が残っていても使わない）
+    s.pomo = null;
     return s;
   }
 

@@ -44,7 +44,6 @@
         <div class="cur"><span class="now-name" id="nName"></span><b class="now-time" id="nTime"></b></div>
         <input type="text" id="pick" placeholder="作業を選ぶ・入力する" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pickList" aria-label="作業を選ぶ・入力する">
         <button type="button" id="pickToggle" class="pick-toggle" aria-label="作業の候補を開く">▾</button>
-        <div class="pomo" id="pomoBar" hidden><i id="pomoFill"></i></div>
         <ul id="pickList" class="pick-list" role="listbox" hidden></ul>
       </div>
       <button type="button" id="nStop" class="stop" aria-label="止める" title="止める"><span></span></button>
@@ -67,11 +66,9 @@
         <label>いつもの終了<input type="time" id="sEnd" step="300"></label>
         <label>昼休み 開始<input type="time" id="sLunchS" step="300"></label>
         <label>昼休み 終了<input type="time" id="sLunchE" step="300"></label>
-        <label>集中（分）<input type="number" id="sFocus" min="5" step="5"></label>
         <label>離席とみなす（分）<input type="number" id="sIdle" min="1" step="1"></label>
         <label>丸め（分）<input type="number" id="sRound" min="1" step="1"></label>
       </div>
-      <label class="inline"><input type="checkbox" id="sPomo"> ポモドーロ（集中が終わったら知らせる）</label>
       <label class="inline"><input type="checkbox" id="sLunch"> 昼休みを毎日入れる</label>
       <label class="inline"><input type="checkbox" id="sAuto"> 最初に開いたときOutlookの会議を読む</label>
       <label>作業として扱う予定の区分（読点区切り）<input type="text" id="sWorkCats"></label>
