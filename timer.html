@@ -11,8 +11,11 @@
   <div id="timerApp" class="tm">
     <header class="tm-head">
       <div class="grow">
+        <button id="dPrev" class="icon nav" aria-label="前の日">◀</button>
         <b id="hDate"></b>
-        <button id="hHours" class="link" title="今日の勤務時間を変える"></button>
+        <button id="dNext" class="icon nav" aria-label="次の日">▶</button>
+        <button id="dToday" class="link today-btn" hidden>今日</button>
+        <button id="hHours" class="link" title="この日の勤務時間を変える"></button>
       </div>
       <span class="sync-msg muted" id="syncMsg"></span>
       <button id="fOutlook" class="icon sync" title="Outlookから予定を読み込む" aria-label="Outlookから予定を読み込む">⟳</button>
@@ -29,7 +32,7 @@
     </section>
 
     <section class="hero" id="hero">
-      <span class="hero-label">作業に使える</span>
+      <span class="hero-label" id="heroLabel">作業に使える</span>
       <b class="hero-num" id="mUsable">―</b>
       <span class="hero-sub" id="mSub"></span>
       <div class="timeline" id="timeline"></div>
@@ -57,7 +60,10 @@
       </div>
     </details>
 
-    <button id="fCopy" class="copy">日報用にコピー</button>
+    <section class="nippo">
+      <div class="nippo-head"><span>日報にコピー</span><span class="muted" id="nippoNote"></span></div>
+      <div class="nippo-btns" id="nippoBtns"></div>
+    </section>
 
     <section class="card" id="settingsCard" hidden>
       <div class="card-title">設定</div>
@@ -72,6 +78,7 @@
       <label class="inline"><input type="checkbox" id="sLunch"> 昼休みを毎日入れる</label>
       <label class="inline"><input type="checkbox" id="sAuto"> 最初に開いたときOutlookの会議を読む</label>
       <label>作業として扱う予定の区分（読点区切り）<input type="text" id="sWorkCats"></label>
+      <label>業務の種類（読点区切り・最初が既定）<input type="text" id="sTypes"></label>
       <div class="card-title sub-title">記録の保管</div>
       <p class="muted" id="arcStatus"></p>
       <label>振り返りページのID（空なら日報アシスタントのConfluence設定と同じページ）<input type="text" id="sReport" inputmode="numeric"></label>

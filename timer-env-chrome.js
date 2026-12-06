@@ -10,11 +10,23 @@
     save: (s) => chrome.storage.local.set({ [KEY]: JSON.parse(JSON.stringify(s)) }),
     onChange: (fn) => chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch[KEY]) fn(T.normalize(ch[KEY].newValue)); }),
     // 日報アシスタントの読み取り・分類をそのまま使う
+    // まず自分の予定表（calendarView）から。読めないときだけ画面の表示から読む（他人の予定が混ざることがある）
     fetchEvents: async (date) => {
-      const env = window.NippoEnv;
+      const env = window.NippoEnv, C = window.NippoCore;
       const data = await window.NippoSync.loadLocal(env);
-      const r = await env.outlook.fetchDates([date], data.settings);
-      return window.NippoCore.buildEvents(r.byDate[date] || [], data.settings, data.learned, date);
+      try {
+        const r = await env.outlook.fetchOwnDay(date);
+        const evs = C.buildEventsFromItems(r.items, data.settings, data.learned, date);
+        evs.source = "own";
+        return evs;
+      } catch (e) {
+        if (e.code === "OUTLOOK_LOGIN") throw e;
+        console.warn("自分の予定表を読めなかったので画面から読みます", e);
+        const r = await env.outlook.fetchDates([date], data.settings);
+        const evs = C.buildEvents(r.byDate[date] || [], data.settings, data.learned, date);
+        evs.source = "screen";
+        return evs;
+      }
     },
     copy: (text) => navigator.clipboard.writeText(text),
     // Confluenceの送り先（日報アシスタントの設定のURL・ページID）

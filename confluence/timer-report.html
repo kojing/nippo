@@ -202,7 +202,7 @@
     var byProj = {}, byItem = {};
     withData.forEach(function (r) {
       (r.v.i || []).forEach(function (it) {
-        var proj = it[2] || "（プロジェクトなし）";
+        var proj = it[2] || "（種類なし）";
         var p = byProj[proj] = byProj[proj] || { name: proj, min: 0, t: zero() };
         p.min += it[3]; p.t[it[1]] = (p.t[it[1]] || 0) + it[3];
         var key = it[1] + "|" + it[0];
@@ -212,7 +212,7 @@
     });
     var projs = Object.keys(byProj).map(function (k) { return byProj[k]; }).sort(function (a, b) { return b.min - a.min; });
     var items = Object.keys(byItem).map(function (k) { return byItem[k]; }).sort(function (a, b) { return b.min - a.min; }).slice(0, 15);
-    var projCard = '<div class="card"><h3>プロジェクト別</h3><p class="sub">実働に占める比率・バーはその中の区分の内訳</p>' + projs.map(function (p) {
+    var projCard = '<div class="card"><h3>業務の種類別</h3><p class="sub">実働に占める比率・バーはその中の区分の内訳</p>' + projs.map(function (p) {
       return '<div class="row"><div class="nm"><em>' + esc(p.name) + '</em></div><div class="pct">' + pct(p.min, worked) + '%</div><div class="mix">' +
         ["w", "k", "m", "s"].map(function (k) { return p.t[k] ? '<i style="flex:' + p.t[k] + ";background:" + CAT[k].color + '" title="' + CAT[k].name + " " + pct(p.t[k], p.min) + '%"></i>' : ""; }).join("") +
         '</div><div class="hrs">' + h(p.min) + "</div></div>";

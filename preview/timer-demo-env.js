@@ -17,11 +17,11 @@
     const st = clampDay(Math.round((n - 280) / 5) * 5);
     const d = T.day(s, date);
     Object.assign(d, { start: T.fromMin(st), end: T.fromMin(clampDay(st + 540)), confirmed: true, lunch: { start: T.fromMin(st + 150), end: T.fromMin(st + 210) } });
-    const a = T.addTask(s, "UIアイコン差し替え", "専任プロジェクト");
-    const b = T.addTask(s, "仕様書レビュー", "専任プロジェクト");
-    T.addTask(s, "フォント調整", "基礎研究業務", "think");
-    const c = T.addTask(s, "画面遷移の相談", "専任プロジェクト", "talk");
-    T.addTask(s, "UI談義", "", "think");
+    const a = T.addTask(s, "UIアイコン差し替え", "チーム作業");
+    const b = T.addTask(s, "仕様書レビュー", "チーム作業", "think");
+    T.addTask(s, "フォント調整", "基礎研究（DRE）", "think");
+    const c = T.addTask(s, "画面遷移の相談", "チーム作業", "talk");
+    T.addTask(s, "UI談義", "非開発業務（NRE）", "think");
     const at = (m) => T.atMin(date, m);
     d.log.push(
       { id: T.uid(), kind: "work", taskId: a.id, name: a.name, project: a.project, a: at(st + 5), b: at(st + 30) },
@@ -30,6 +30,15 @@
       { id: T.uid(), kind: "work", taskId: a.id, name: a.name, project: a.project, a: at(st + 232), b: null }
     );
     a.last = Date.now();
+    // 前日の記録（日付を戻して見られる）
+    const y = T.addDays(date, -1), yd = T.day(s, y), aty = (m) => T.atMin(y, m);
+    yd.log.push(
+      { id: T.uid(), kind: "work", taskId: a.id, name: a.name, project: a.project, a: aty(570), b: aty(690) },
+      { id: T.uid(), kind: "think", taskId: null, name: "フォント調整", project: "基礎研究（DRE）", a: aty(780), b: aty(900) },
+      { id: T.uid(), kind: "talk", taskId: c.id, name: c.name, project: c.project, a: aty(900), b: aty(940) },
+      { id: T.uid(), kind: "work", taskId: null, name: "ガイドライン作成", project: "非開発業務（NRE）", a: aty(960), b: aty(1080) }
+    );
+    T.mergeMeetings(s, y, [{ title: "朝会", start: "09:30", end: "09:45" }, { title: "部会", start: "11:30", end: "12:00" }]);
     T.mergeMeetings(s, date, events(st).filter((e) => e.category !== "制作"));
     return s;
   }

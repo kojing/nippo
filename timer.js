@@ -19,7 +19,19 @@
   let S = await env.load();
   T.housekeep(S, env.now());
   let sheetCtx = null;
-  const today = () => T.dateStr(env.now());
+  // 表示している日（空なら今日）。過去14日まで戻れる
+  let viewDate = "";
+  const realToday = () => T.dateStr(env.now());
+  const today = () => viewDate || realToday();
+  const isPast = () => !!viewDate && viewDate < realToday();
+  function goDay(n) {
+    const t = realToday(), min = T.addDays(t, -(T.KEEP_DAYS - 1));
+    let d = n === 0 ? t : T.addDays(today(), n);
+    if (d > t) d = t; if (d < min) d = min;
+    viewDate = d === t ? "" : d;
+    closeSheet && sheetCtx && closeSheet();
+    render();
+  }
 
   async function mut(fn) {
     fn(S);
@@ -83,6 +95,7 @@
       return el("li", { class: "opt" + (i === hi ? " hi" : "") + (o.on ? " on" : ""), role: "option", onmousedown: down }, [
         el("span", { class: "tag k-" + o.t.kind, text: T.KIND_LABEL[o.t.kind] }),
         el("span", { class: "nm", text: o.t.name }),
+        el("span", { class: "ty-s", text: T.shortType(T.typeOf(S, o.t.project)) }),
         el("span", { class: "sp", text: o.on ? "計測中" : (o.spent ? T.dur(o.spent) : "") }),
         el("button", { type: "button", class: "del" + (isArmed ? " armed" : ""), text: isArmed ? "消す" : "×", "aria-label": "候補から消す",
           onmousedown: (e) => { e.preventDefault(); e.stopPropagation(); removeTask(o.t.id); } })
@@ -127,27 +140,45 @@
     if (!list.hidden) openList();
   }
 
+  $("dPrev").onclick = () => goDay(-1);
+  $("dNext").onclick = () => goDay(1);
+  $("dToday").onclick = () => goDay(0);
+
   // ---------- 画面全体 ----------
   function render() {
     const now = env.now();
     const date = today();
     const d = T.day(S, date);
     $("hDate").textContent = T.dateLabel(date);
+    $("dToday").hidden = !isPast();
+    $("dNext").disabled = !isPast();
+    $("dPrev").disabled = date <= T.addDays(realToday(), -(T.KEEP_DAYS - 1));
+    document.body.classList.toggle("past", isPast());
     $("hHours").textContent = d.start + "–" + d.end + (d.lunch ? "" : "（昼休みなし）") + " ✎";
     if (!$("hoursCard").hidden) renderHours(d);
 
     const sm = T.summary(S, date, now);
-    $("mUsable").textContent = T.dur(sm.usable);
-    $("hero").classList.toggle("over", sm.afterEnd);
-    const sub = [sm.afterEnd ? "終業時刻を過ぎました" : d.end + " まで " + T.dur(sm.untilEnd)];
-    if (sm.next) sub.push("次 " + sm.next.start + " " + sm.next.title);
-    $("mSub").textContent = sub.join("・");
+    if (isPast()) {
+      // 過去の日：その日の実働を大きく
+      $("heroLabel").textContent = "実働";
+      $("mUsable").textContent = T.dur(sm.worked);
+      $("hero").classList.remove("over");
+      $("mSub").textContent = sm.totals.gap ? "未入力 " + T.dur(sm.totals.gap) : "未入力なし";
+    } else {
+      $("heroLabel").textContent = "作業に使える";
+      $("mUsable").textContent = T.dur(sm.usable);
+      $("hero").classList.toggle("over", sm.afterEnd);
+      const sub = [sm.afterEnd ? "終業時刻を過ぎました" : d.end + " まで " + T.dur(sm.untilEnd)];
+      if (sm.next) sub.push("次 " + sm.next.start + " " + sm.next.title);
+      $("mSub").textContent = sub.join("・");
+    }
 
     renderPrompts();
     renderNow();
     renderTasks();
     renderTimeline(sm);
     renderVT(sm);
+    renderNippo();
     const t = sm.totals;
     $("tlStats").textContent = "実働 " + T.dur(sm.worked) + (t.gap ? "・未入力 " + T.dur(t.gap) : "") + (t.talk ? "・相談 " + T.dur(t.talk) : "") + (t.away ? "・離席 " + T.dur(t.away) : "");
     $("logBox").classList.toggle("has-gap", t.gap >= (+S.settings.gapMin || 0) && t.gap > 0);
@@ -231,7 +262,8 @@
     const { segs, lo, hi, nowMin } = sm.r;
     const vt = $("vt");
     if (drag) return;      // ドラッグ中は描き直さない
-    const top = Math.floor(lo / 30) * 30, bottom = Math.ceil(Math.max(hi, nowMin) / 30) * 30;
+    const past = nowMin >= 24 * 60;   // 過去の日は「いま」を描かない
+    const top = Math.floor(lo / 30) * 30, bottom = Math.ceil((past ? hi : Math.max(hi, nowMin)) / 30) * 30;
     const y = (m) => ((m - top) * PX).toFixed(1) + "px";
     vt.style.height = ((bottom - top) * PX) + "px";
     const nodes = [];
@@ -260,7 +292,7 @@
       }
       nodes.push(blk);
     }
-    if (nowMin >= top && nowMin <= bottom) nodes.push(el("div", { class: "vt-now", style: "top:" + y(nowMin) }));
+    if (!past && nowMin >= top && nowMin <= bottom) nodes.push(el("div", { class: "vt-now", style: "top:" + y(nowMin) }));
     vt.replaceChildren(...nodes);
     if (!segs.some((x) => !x.future && x.type !== "free")) vt.append(el("div", { class: "vt-empty", text: "まだ記録がありません" }));
   }
@@ -343,6 +375,9 @@
     if (withSpecial) list.push(["離席", { id: null, name: "離席", kind: "away" }]);
     return el("div", { class: "chips" }, list.map(([n, t]) => el("button", { type: "button", class: "kdot k-" + T.kindOf(t.kind) + (n === currentName ? " on" : ""), text: n, onclick: () => onPick(t) })));
   }
+  function typeChips(cur, onPick) {
+    return el("div", { class: "types" }, T.workTypes(S).map((t) => el("button", { type: "button", class: "ty" + (cur === t ? " on" : ""), text: T.shortType(t), title: t, onclick: () => onPick(t) })));
+  }
   function kindChips(cur, onPick) {
     return el("div", { class: "kinds big" }, T.KINDS.map((k) => el("button", { type: "button", class: "kd k-" + k.k + (T.kindOf(cur) === k.k ? " on" : ""), text: k.name, onclick: () => onPick(k.k) })));
   }
@@ -383,6 +418,7 @@
       kids.push(el("div", { class: "muted", text: T.clock(e.a) + "–" + (e.b == null ? "いま" : T.clock(e.b)) + "・" + T.dur((end - e.a) / T.MIN) }),
         nm, names,
         kindChips(e.kind, (k) => mut((s) => T.setEntryKind(s, e.id, k))),
+        typeChips(T.typeOf(S, e.project), (t) => mut((s) => T.setEntryType(s, e.id, t))),
         el("div", { class: "row-end" }, [
           el("button", { type: "button", class: "danger", text: "削除", onclick: () => { mut((s) => T.deleteEntry(s, e.id)); closeSheet(); } }),
           el("button", { type: "button", class: "primary", text: "閉じる", onclick: () => { if (nm.value.trim() !== e.name) nm.onchange(); closeSheet(); } })
@@ -393,7 +429,8 @@
       if (!m) return closeSheet();
       const upd = (patch) => mut((s) => Object.assign(T.day(s, date).meetings.find((x) => x.id === c.id), patch));
       kids.push(el("h3", { text: m.title }),
-        el("div", { class: "muted", text: [m.category, m.project].filter(Boolean).join("・") || "Outlookの予定" }),
+        el("div", { class: "muted", text: "Outlookの予定" + (m.category ? "・" + m.category : "") }),
+        typeChips(T.typeOf(S, m.project), (t) => mut((s) => T.setMeetingType(s, date, m.id, t))),
         el("div", { class: "times" }, [timeInput(m.start, (v) => upd({ start: v })), el("span", { text: "〜" }), timeInput(m.end, (v) => upd({ end: v }))]),
         el("label", { class: "inline" }, [(() => { const cb = el("input", { type: "checkbox" }); cb.checked = !!m.skip; cb.onchange = () => upd({ skip: cb.checked }); return cb; })(), "出なかった（残り時間から引かない）"]),
         el("div", { class: "row-end" }, [
@@ -433,7 +470,7 @@
       const date = today();
       const evs = await env.fetchEvents(date);
       const workCats = String(S.settings.workCats || "").split(/[、,\s]+/).filter(Boolean);
-      const first = !T.day(S, date).fetchedAt;
+      const first = !T.day(S, date).fetchedAt || date < realToday();
       const from = first ? null : Math.floor(T.minOfDay(env.now()));
       let r;
       await mut((s) => {
@@ -441,10 +478,11 @@
         evs.filter((e) => workCats.includes(e.category) && !e.allDay && (from == null || T.toMin(e.start) >= from)).forEach((e) => T.addTask(s, e.title, e.project));
         r = T.mergeMeetings(s, date, meets, from);
       });
-      if (!r.incremental) syncMsg("予定を " + T.day(S, date).meetings.length + "件 読みました");
+      const via = evs.source === "screen" ? "（画面から：他の人の予定が混ざることがあります）" : "";
+      if (!r.incremental) syncMsg("予定を " + T.day(S, date).meetings.length + "件 読みました" + via);
       else {
         const parts = [r.added && "追加 " + r.added, r.changed && "変更 " + r.changed, r.removed && "削除 " + r.removed].filter(Boolean);
-        syncMsg(parts.length ? T.fromMin(from) + " 以降：" + parts.join("・") : "変更はありません");
+        syncMsg((parts.length ? T.fromMin(from) + " 以降：" + parts.join("・") : "変更はありません") + via);
       }
     } catch (e) {
       syncMsg(e.code === "OUTLOOK_LOGIN" ? "Outlookにログインしてください" : "読めませんでした");
@@ -464,15 +502,26 @@
     if (S.settings.autoOutlook && !d.fetchedAt) readOutlook();
   }
   $("fOutlook").onclick = readOutlook;
-  $("fCopy").onclick = async () => {
-    await env.copy(T.nippoText(S, today(), env.now()));
-    $("fCopy").textContent = "コピーしました";
-    setTimeout(() => { $("fCopy").textContent = "日報用にコピー"; }, 1500);
-  };
+  // 日報：業務の種類ごとにコピー
+  function renderNippo() {
+    const date = today(), now = env.now();
+    const box = $("nippoBtns");
+    const types = T.workTypes(S);
+    box.replaceChildren(...types.map((t) => {
+      const r = T.nippoReport(S, date, t, now);
+      const b = el("button", { type: "button", class: "nippo-btn" + (r.count ? "" : " none"), title: t + " の日報をコピー", onclick: async () => {
+        await env.copy(T.nippoReport(S, today(), t, env.now()).text);
+        b.classList.add("done"); b.querySelector("small").textContent = "コピーしました";
+        setTimeout(() => renderNippo(), 1500);
+      } }, [el("b", { text: T.shortType(t) }), el("small", { text: r.count ? r.count + "件・" + T.dur(r.minutes) : "なし" })]);
+      return b;
+    }));
+    $("nippoNote").textContent = T.dateLabel(date);
+  }
 
   // ---------- 設定 ----------
   $("hSettings").onclick = () => { $("settingsCard").hidden = !$("settingsCard").hidden; render(); if (!$("settingsCard").hidden) $("settingsCard").scrollIntoView({ behavior: "smooth" }); };
-  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sIdle: "idleMin", sRound: "roundMin", sWorkCats: "workCats", sReport: "reportPageId" };
+  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sIdle: "idleMin", sRound: "roundMin", sWorkCats: "workCats", sTypes: "workTypes", sReport: "reportPageId" };
   const CHK = { sLunch: "lunch", sAuto: "autoOutlook" };
   async function renderArchive() {
     const pend = Object.values(T.pendingByMonth(S)).reduce((n, m) => n + Object.keys(m).length, 0);

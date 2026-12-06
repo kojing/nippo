@@ -191,3 +191,23 @@ label.inline { display: flex; gap: 6px; align-items: center; margin: 2px 0; colo
 .opt.create.one { flex-wrap: nowrap; } .opt.create.one .nm { flex: 1 1 0; }
 .name-input { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-size: 15px; font-weight: 600; }
 .icon.sync.busy { opacity: .45; }
+
+.tm-head .grow { gap: 4px; align-items: center; flex-wrap: wrap; }
+.icon.nav { padding: 2px 6px; font-size: 11px; border-color: transparent; color: var(--muted); }
+.icon.nav:disabled { opacity: .3; }
+.today-btn { font-size: 12px; margin-right: 4px; }
+body.past .ctl { display: none; }
+body.past .hero { background: var(--surface); }
+body.past .hero-label, body.past .hero-num { color: var(--fg); }
+.types { display: flex; gap: 4px; }
+.ty { flex: 1; padding: 6px 4px; font-size: 13px; border-radius: 6px; }
+.ty.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.nippo-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; margin-bottom: 6px; }
+.nippo-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.nippo-btn { display: grid; gap: 1px; padding: 8px 6px; border-radius: 8px; text-align: center; white-space: normal; }
+.nippo-btn b { font-size: 14px; }
+.nippo-btn small { font-size: 11px; color: var(--muted); }
+.nippo-btn.none { opacity: .55; }
+.nippo-btn.done { border-color: var(--accent); }
+.nippo-btn.done small { color: var(--accent); }
+.opt .ty-s { font-size: 11px; color: var(--muted); flex: none; }

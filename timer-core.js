@@ -27,7 +27,7 @@
       version: 1,
       settings: {
         start: "09:30", end: "18:30", lunch: true, lunchStart: "12:00", lunchEnd: "13:00",
-        pomo: false, focusMin: 25, reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
+        pomo: false, focusMin: 25, workTypes: "チーム作業、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
       },
       tasks: [],
       days: {},
@@ -44,6 +44,7 @@
     s.tasks.forEach((t) => { t.kind = kindOf(t.kind); });
     s.days = s.days || {};
     s.archive = s.archive || {};
+    s.meetingTypes = s.meetingTypes || {};
     s.settings.pomo = false;   // ポモドーロはやめた（古い設定が残っていても使わない）
     s.pomo = null;
     return s;
@@ -102,7 +103,7 @@
     if (!name) return null;
     const hit = state.tasks.find((t) => t.name === name);
     if (hit) return hit;
-    const t = { id: uid(), name, project: project || "", kind: kindOf(kind), pinned: false, last: Date.now() };
+    const t = { id: uid(), name, project: project || defaultType(state), kind: kindOf(kind), pinned: false, last: Date.now() };
     state.tasks.push(t);
     return t;
   }
@@ -170,6 +171,41 @@
     if (t) t.kind = kindOf(kind);
   }
 
+  // ---------- 業務の種類（チーム作業・DRE・NRE） ----------
+  function workTypes(state) { return String(state.settings.workTypes || "").split(/[、,\n]+/).map((x) => x.trim()).filter(Boolean); }
+  function defaultType(state) { return workTypes(state)[0] || ""; }
+  function typeOf(state, p) { const ts = workTypes(state); return ts.includes(p) ? p : defaultType(state); }
+  function shortType(t) { const m = /[（(]([^）)]+)[）)]/.exec(t || ""); return m ? m[1] : t; }
+  function setEntryType(state, id, type) {
+    const f = findEntry(state, id);
+    if (!f) return;
+    f.entry.project = type;
+    const t = f.entry.taskId && state.tasks.find((x) => x.id === f.entry.taskId);
+    if (t) t.project = type;
+  }
+  function setMeetingType(state, date, id, type) {
+    const m = day(state, date).meetings.find((x) => x.id === id);
+    if (!m) return;
+    m.project = type;
+    state.meetingTypes = state.meetingTypes || {};
+    state.meetingTypes[m.title] = type;
+  }
+  // 日報サイトに貼る文章（種類ごと）。会議だけ時間を付ける
+  function nippoReport(state, date, type, now) {
+    const sm = summary(state, date, now);
+    const u = +state.settings.roundMin || 15;
+    const its = sm.items.filter((x) => typeOf(state, x.project) === type && x.minutes >= 1);
+    const sec = (kind) => its.filter((x) => x.kind === kind);
+    const h = (min) => String(+(Math.max(u, Math.round(min / u) * u) / 60).toFixed(2));
+    const lines = [];
+    lines.push("■会議"); sec("meeting").forEach((x) => lines.push("　●" + x.name + "（" + h(x.minutes) + "ｈ）"));
+    lines.push("■検討"); sec("think").forEach((x) => lines.push("　●" + x.name));
+    lines.push("■作業"); sec("work").forEach((x) => lines.push("　●" + x.name));
+    lines.push("■相談"); sec("talk").forEach((x) => lines.push("　●" + x.name));
+    lines.push("■その他");
+    return { text: lines.join("\n"), count: its.length, minutes: its.reduce((a, x) => a + x.minutes, 0) };
+  }
+
   // ---------- 計算 ----------
   // 1分ごとに「何をしていたか」を決める。優先：休憩・離席の記録 ＞ 会議（出席）＞ 作業の記録 ＞ 昼休み ＞ 未入力
   function resolve(state, date, now) {
@@ -222,7 +258,7 @@
       }
       totals[x.type] = (totals[x.type] || 0) + len;
       if (WORKED.includes(x.type)) {
-        const k = x.type + "|" + x.name;
+        const k = x.type + "|" + x.name + "|" + (x.project || "");
         const o = byName.get(k) || { kind: x.type, name: x.name, project: x.project || "", minutes: 0 };
         o.minutes += len;
         byName.set(k, o);
@@ -263,20 +299,26 @@
     const keptKeys = new Set(kept.map((m) => key(m.title, m.origStart)));
     const oldFuture = incremental ? d.meetings.filter((m) => toMin(m.start) >= fromMin) : d.meetings;
     const old = new Map(d.meetings.map((m) => [key(m.title, m.origStart), m]));
-    const incoming = valid.filter((e) => (!incremental || toMin(e.start) >= fromMin) && !keptKeys.has(key(e.title, e.start)));
+    const seenKeys = new Set();   // 同じ予定が2回読まれても1つにする
+    const incoming = valid.filter((e) => {
+      const k = key(e.title, e.start);
+      if (seenKeys.has(k)) return false;
+      seenKeys.add(k);
+      return (!incremental || toMin(e.start) >= fromMin) && !keptKeys.has(k);
+    });
     const used = new Set();
     let added = 0, changed = 0;
     const next = incoming.map((e) => {
       const prev = old.get(key(e.title, e.start));
       const m = {
         id: uid(), title: e.title, start: e.start, end: e.end, origStart: e.start, origEnd: e.end, isBreak: !!e.isBreak,
-        project: e.project || "", category: e.category || "", skip: false
+        project: (state.meetingTypes || {})[e.title] || defaultType(state), category: e.category || "", skip: false
       };
       if (!prev) { added++; return m; }
       used.add(prev);
       const editedS = prev.start !== prev.origStart, editedE = prev.origEnd ? prev.end !== prev.origEnd : false;
       if (prev.origEnd && prev.origEnd !== e.end) changed++;
-      return Object.assign(m, { id: prev.id, skip: prev.skip, start: editedS ? prev.start : e.start, end: editedE ? prev.end : e.end });
+      return Object.assign(m, { id: prev.id, skip: prev.skip, project: prev.project || m.project, start: editedS ? prev.start : e.start, end: editedE ? prev.end : e.end });
     });
     const removed = oldFuture.filter((m) => !used.has(m)).length;
     d.meetings = kept.concat(next).sort((a, b) => toMin(a.start) - toMin(b.start));
@@ -335,6 +377,7 @@
   g.NippoTimer = {
     MIN, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
+    workTypes, defaultType, typeOf, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,
     resolve, summary, nippoText, mergeMeetings,
     KEEP_DAYS, addDays, compactDay, housekeep, pendingByMonth, markSent
