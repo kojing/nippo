@@ -81,6 +81,21 @@
       return all;
     }
 
+    // キーを指定して1つだけ読む（ない場合は null）。全件を読まないので、プロパティが増えても速い
+    async getProp(key) {
+      return this.req(`/rest/api/content/${encodeURIComponent(this.pageId)}/property/${encodeURIComponent(key)}?expand=version`);
+    }
+    // prefix.0 を読み、分割数 n が分かったら残り（と前回の余り1つ）を並行して読む
+    async readParts(prefix) {
+      const first = await this.getProp(prefix + ".0");
+      if (!first) return [];
+      const n = (first.value && first.value.n) || 1;
+      const keys = [];
+      for (let i = 1; i <= n; i++) keys.push(prefix + "." + i);
+      const rest = await Promise.all(keys.map((k) => this.getProp(k).catch(() => null)));
+      return [first].concat(rest.filter(Boolean));
+    }
+
     async putProp(key, value, existing) {
       const id = encodeURIComponent(this.pageId);
       if (existing) {

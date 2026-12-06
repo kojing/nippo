@@ -31,18 +31,25 @@
   }
   const months = {};
   const now = new Date();
-  for (let i = 100; i >= 1; i--) {
+  for (let i = 190; i >= 1; i--) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
     if (d.getDay() === 0 || d.getDay() === 6) continue;
     const date = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
     (months[date.slice(0, 7)] = months[date.slice(0, 7)] || {})[date] = dayData(i);
   }
-  const props = [];
-  Object.keys(months).forEach((m) => {
-    const s = JSON.stringify({ v: 1, user: "こうじ", days: months[m] });
+  // 月ごとのまとめ（分割あり）と目次を、Content Properties と同じ形で持つ
+  const props = new Map();
+  const put = (prefix, obj, at) => {
+    const str = JSON.stringify(obj);
     const parts = [];
-    for (let i = 0; i < s.length; i += 8000) parts.push(s.slice(i, i + 8000));
-    parts.forEach((d, i) => props.push({ key: "nippo.timer.kouji." + m + "." + i, value: { i, n: parts.length, at: 1, d } }));
+    for (let i = 0; i < str.length; i += 8000) parts.push(str.slice(i, i + 8000));
+    parts.forEach((d, i) => props.set(prefix + "." + i, { key: prefix + "." + i, value: { i, n: parts.length, at, d } }));
+  };
+  const idx = { v: 1, users: { kouji: { name: "こうじ", months: {} } } };
+  Object.keys(months).forEach((m, k) => {
+    put("nippo.timer.kouji." + m, { v: 1, user: "こうじ", days: months[m] }, 1000 + k);
+    idx.users.kouji.months[m] = 1000 + k;
   });
-  window.NippoTimerReportSource = { props: () => Promise.resolve(props), user: () => Promise.resolve("kouji") };
+  put("nippo.timer.index", idx, 1);
+  window.NippoTimerReportSource = { prop: (key) => props.get(key) || null, user: () => Promise.resolve("kouji") };
 })();
