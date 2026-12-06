@@ -218,3 +218,16 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .vt-blk.thin .vt-name { font-size: 11px; }
 .nippo-btn { padding: 8px 4px; }
 .nippo-btn b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.tm { gap: 10px; padding-bottom: 0; }
+.vt { margin: 0; }
+.copy-wrap { position: relative; }
+.copy-wrap .icon { display: grid; place-items: center; height: 28px; width: 32px; padding: 0; }
+.copy-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 12; min-width: 200px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px; display: grid; }
+.copy-head { font-size: 11px; color: var(--muted); padding: 4px 8px 6px; }
+.copy-item { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border: 0; background: none; text-align: left; padding: 9px 10px; border-radius: 6px; }
+.copy-item:hover { background: var(--surface); }
+.copy-item b { font-weight: 600; }
+.copy-item small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.copy-item.none b { color: var(--muted); font-weight: 400; }
+.icon.sync { height: 28px; width: 32px; padding: 0; }

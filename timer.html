@@ -18,6 +18,12 @@
         <button id="hHours" class="link" title="この日の勤務時間を変える"></button>
       </div>
       <span class="sync-msg muted" id="syncMsg"></span>
+      <div class="copy-wrap">
+        <button id="fCopyBtn" class="icon" title="日報にコピー" aria-label="日報にコピー" aria-haspopup="menu" aria-expanded="false">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="2.5" width="8.5" height="10.5" rx="1.5"/><path d="M3 5.5v8A1.5 1.5 0 0 0 4.5 15H10"/></svg>
+        </button>
+        <div class="copy-menu" id="copyMenu" role="menu" hidden></div>
+      </div>
       <button id="fOutlook" class="icon sync" title="Outlookから予定を読み込む" aria-label="Outlookから予定を読み込む">⟳</button>
       <button id="hSettings" class="icon" title="設定" aria-label="設定">⚙</button>
     </header>
@@ -52,13 +58,7 @@
       <button type="button" id="nStop" class="stop" aria-label="止める" title="止める"><span></span></button>
     </section>
 
-    <details class="logbox" id="logBox" open>
-      <summary><span class="ttl">ログ</span><span class="muted" id="tlStats"></span></summary>
-      <p class="muted vt-hint">タップで編集・上下の端をドラッグで時刻を変更</p>
-      <div class="vt" id="vt"></div>
-      <div class="log-foot">
-      </div>
-    </details>
+    <div class="vt" id="vt"></div>
 
 
     <section class="card" id="settingsCard" hidden>
@@ -85,10 +85,6 @@
         <button type="button" id="openReport">振り返りを開く</button>
         <button type="button" id="openApp">日報まとめを開く</button>
       </div>
-    </section>
-    <section class="nippo" id="nippoFoot">
-      <div class="nippo-head"><span>日報にコピー</span><span class="muted" id="nippoNote"></span></div>
-      <div class="nippo-btns" id="nippoBtns"></div>
     </section>
   </div>
 

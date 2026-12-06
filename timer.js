@@ -180,8 +180,6 @@
     renderVT(sm);
     renderNippo();
     const t = sm.totals;
-    $("tlStats").textContent = "実働 " + T.dur(sm.worked) + (t.gap ? "・未入力 " + T.dur(t.gap) : "") + (t.talk ? "・相談 " + T.dur(t.talk) : "") + (t.away ? "・離席 " + T.dur(t.away) : "");
-    $("logBox").classList.toggle("has-gap", t.gap >= (+S.settings.gapMin || 0) && t.gap > 0);
     renderSettings();
     renderSyncTitle();
   }
@@ -251,27 +249,23 @@
   const snap = () => Math.max(1, +S.settings.logRoundMin || 5);   // ドラッグも丸めの単位できざむ
   let drag = null;
   function openLogAt(m) {
-    const box = $("logBox");
-    box.open = true;
-    render();
     const vt = $("vt"), sm = T.summary(S, today(), env.now());
-    const top = Math.floor(sm.r.lo / 30) * 30;
-    window.scrollTo({ top: vt.getBoundingClientRect().top + window.scrollY + (m - top) * PX - 120, behavior: "smooth" });
+    window.scrollTo({ top: vt.getBoundingClientRect().top + window.scrollY + (m - sm.r.lo) * PX - 120, behavior: "smooth" });
   }
   function renderVT(sm) {
     const { segs, lo, hi, nowMin } = sm.r;
     const vt = $("vt");
     if (drag) return;      // ドラッグ中は描き直さない
     const past = nowMin >= 24 * 60;   // 過去の日は「いま」を描かない
-    const top = Math.floor(lo / 30) * 30, bottom = Math.ceil((past ? hi : Math.max(hi, nowMin)) / 30) * 30;
-    // 勤務時間（とその日の記録）が、フッターを除いた画面の高さいっぱいに入る縮尺
-    const foot = $("nippoFoot") ? $("nippoFoot").offsetHeight : 0;
-    const avail = Math.max(320, window.innerHeight - foot - 96);
-    PX = Math.max(0.7, Math.min(3, avail / Math.max(60, bottom - top)));
+    // 就業時間（記録がはみ出していればその分も）を、画面の残りの高さにぴったり合わせる
+    const top = lo, bottom = hi;
+    const docTop = vt.getBoundingClientRect().top + window.scrollY;
+    const avail = Math.max(240, window.innerHeight - docTop - 10);
+    PX = avail / Math.max(60, bottom - top);
     const y = (m) => ((m - top) * PX).toFixed(1) + "px";
     vt.style.height = ((bottom - top) * PX) + "px";
     const nodes = [];
-    for (let m = top; m <= bottom; m += 30) {
+    for (let m = Math.ceil(top / 30) * 30; m <= bottom; m += 30) {
       nodes.push(el("div", { class: "vt-line" + (m % 60 ? " half" : ""), style: "top:" + y(m) }, [m % 60 ? null : el("span", { text: T.fromMin(m) })]));
     }
     const run = T.findRunning(S);
@@ -507,22 +501,31 @@
     if (S.settings.autoOutlook && !d.fetchedAt) readOutlook();
   }
   $("fOutlook").onclick = readOutlook;
-  // 日報：業務の種類ごとにコピー
+  // 日報：アイコンを押すと種類ごとのメニューが開き、選んだ種類をコピーする
   function renderNippo() {
+    const menu = $("copyMenu");
+    if (menu.hidden) return;
     const date = today(), now = env.now();
-    const box = $("nippoBtns");
-    const types = T.workTypes(S);
-    box.replaceChildren(...types.map((t) => {
+    menu.replaceChildren(el("div", { class: "copy-head", text: "日報にコピー・" + T.dateLabel(date) }), ...T.workTypes(S).map((t) => {
       const r = T.nippoReport(S, date, t, now);
-      const b = el("button", { type: "button", class: "nippo-btn" + (r.count ? "" : " none"), title: t + " の日報をコピー", onclick: async () => {
+      return el("button", { type: "button", role: "menuitem", class: "copy-item" + (r.count ? "" : " none"), onclick: async () => {
         await env.copy(T.nippoReport(S, today(), t, env.now()).text);
-        b.classList.add("done"); b.querySelector("small").textContent = "コピーしました";
-        setTimeout(() => renderNippo(), 1500);
+        closeCopy();
+        syncMsg(T.shortType(t) + " をコピーしました");
       } }, [el("b", { text: T.shortType(t) }), el("small", { text: r.count ? r.count + "件・" + T.dur(r.minutes) : "なし" })]);
-      return b;
     }));
-    $("nippoNote").textContent = T.dateLabel(date);
   }
+  function closeCopy() { $("copyMenu").hidden = true; $("fCopyBtn").setAttribute("aria-expanded", "false"); }
+  $("fCopyBtn").onclick = (e) => {
+    e.stopPropagation();
+    const m = $("copyMenu");
+    m.hidden = !m.hidden;
+    $("fCopyBtn").setAttribute("aria-expanded", String(!m.hidden));
+    renderNippo();
+  };
+  document.addEventListener("click", (e) => { if (!e.target.closest(".copy-wrap")) closeCopy(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCopy(); });
+
 
   // ---------- 設定 ----------
   $("hSettings").onclick = () => { $("settingsCard").hidden = !$("settingsCard").hidden; render(); if (!$("settingsCard").hidden) $("settingsCard").scrollIntoView({ behavior: "smooth" }); };
