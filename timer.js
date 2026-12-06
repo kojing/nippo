@@ -57,7 +57,12 @@
   $("hHours").onclick = () => { $("hoursCard").hidden = !$("hoursCard").hidden; render(); };
 
   // ---------- 作業 ----------
-  function startTask(t) { mut((s) => T.start(s, t, env.now())); }
+  // 作業を始める。終業時刻を過ぎていたら、先に終了時刻を延ばすか聞く
+  function beginTask(make) {
+    if (!isPast() && T.afterEnd(S, env.now())) { openSheet({ kind: "extend", make }); return; }
+    mut((s) => T.start(s, make(s), env.now()));
+  }
+  function startTask(t) { beginTask(() => t); }
   $("nStop").onclick = () => mut((s) => T.stop(s, env.now()));
   // ---------- 作業のプルダウン（選ぶ・自由入力・候補を消す） ----------
   const pick = $("pick"), list = $("pickList");
@@ -106,7 +111,7 @@
   }
   function closeList() { list.hidden = true; armed = null; pickKind = ""; pick.setAttribute("aria-expanded", "false"); }
   function choose(o) {
-    if (o.create) mut((s) => T.start(s, T.addTask(s, o.create, "", o.kind || "work"), env.now()));
+    if (o.create) beginTask((s) => T.addTask(s, o.create, "", o.kind || "work"));
     else if (!o.on) startTask(o.t);
     pick.value = ""; hi = 0; closeList(); pick.blur();
   }
@@ -147,6 +152,7 @@
   // ---------- 画面全体 ----------
   function render() {
     const now = env.now();
+    if (env.demo && T.autoStop(S, now)) { env.save(S); }   // 拡張ではバックグラウンドが止める
     const date = today();
     const d = T.day(S, date);
     $("hDate").textContent = T.dateLabel(date);
@@ -390,7 +396,16 @@
     const c = sheetCtx, sh = $("sheet"), date = today();
     if (!c) return;
     const kids = [];
-    if (c.kind === "gap") {
+    if (c.kind === "extend") {
+      const d = T.day(S, realToday());
+      kids.push(el("h3", { text: "終業時刻（" + d.end + "）を過ぎています" }),
+        el("div", { class: "muted", text: "終了時刻を延ばして始めますか？ 延ばさないと終業時刻で止まります" }),
+        el("div", { class: "kinds big" }, T.extendOptions(env.now()).map((t) => el("button", { type: "button", class: "kd k-work", text: t + " まで", onclick: () => {
+          closeSheet();
+          mut((s) => { T.day(s, realToday()).end = t; T.start(s, c.make(s), env.now()); });
+        } }))),
+        el("div", { class: "row-end" }, [el("span"), el("button", { type: "button", text: "やめる", onclick: closeSheet })]));
+    } else if (c.kind === "gap") {
       kids.push(el("h3", { text: "未入力 " + T.fromMin(c.a) + "–" + T.fromMin(c.b) + "（" + T.dur(c.b - c.a) + "）" }),
         el("div", { class: "muted", text: "何をしていましたか？ タップで記録します" }),
         taskChips((t) => { mut((s) => T.assignGap(s, date, T.atMin(date, c.a), T.atMin(date, c.b), t)); closeSheet(); }, "", true));

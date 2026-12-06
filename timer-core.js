@@ -121,6 +121,36 @@
     if (task.id) { const t = state.tasks.find((x) => x.id === task.id); if (t) t.last = now; }
     return e;
   }
+  // 自動で止める：終業時刻、または登録済みの会議（出なかった印のないもの）が始まったら、その時刻で今の作業を終える
+  function autoStop(state, now) {
+    const r = findRunning(state);
+    if (!r) return null;
+    const d = state.days[r.date];
+    const cuts = [];
+    const endAt = atMin(r.date, toMin(d.end));
+    if (endAt > r.entry.a) cuts.push({ at: endAt, reason: "end" });
+    d.meetings.forEach((m) => {
+      if (m.skip || m.allDay || m.isBreak || toMin(m.start) == null) return;
+      const at = atMin(r.date, toMin(m.start));
+      if (at > r.entry.a) cuts.push({ at, reason: "meeting", title: m.title });
+    });
+    const hit = cuts.filter((c) => c.at <= now).sort((a, b) => a.at - b.at)[0];
+    if (!hit) return null;
+    const name = r.entry.name;
+    stop(state, now, hit.at);
+    return Object.assign({ name }, hit);
+  }
+  // 終業時刻を過ぎているか（今日の作業を始めてよいか）
+  function afterEnd(state, now) {
+    const date = dateStr(now);
+    const d = day(state, date);
+    return now >= atMin(date, toMin(d.end));
+  }
+  // 終業時刻を延ばす候補（いまから30分・1時間・2時間。15分単位に切り上げ）
+  function extendOptions(now) {
+    const m = minOfDay(now);
+    return [30, 60, 120].map((x) => Math.min(24 * 60 - 1, Math.ceil((m + x) / 15) * 15)).map(fromMin);
+  }
   function addTask(state, name, project, kind) {
     name = String(name || "").trim();
     if (!name) return null;
@@ -434,7 +464,7 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, autoStop, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,

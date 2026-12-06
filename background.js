@@ -45,6 +45,14 @@ async function archive() {
 async function refresh(s) {
   s = s || await load();
   const now = Date.now();
+  // 終業時刻・会議の開始で今の作業を止める
+  const cut = T.autoStop(s, now);
+  if (cut) {
+    await save(s);   // 保存すると onChanged でもう一度 refresh が呼ばれる
+    notify("auto", cut.reason === "end" ? "終業時刻になりました" : "会議の時間です：" + cut.title,
+      "「" + cut.name + "」を " + T.clock(cut.at) + " で止めました");
+    return;
+  }
   const date = T.dateStr(now);
   const d = s.days[date];
   const run = T.findRunning(s);
