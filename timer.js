@@ -372,7 +372,8 @@
     hd.addEventListener("pointerdown", (ev) => {
       ev.preventDefault(); ev.stopPropagation();
       hd.setPointerCapture(ev.pointerId);
-      const date = today(), nowM = Math.ceil(T.minOfDay(env.now()) / snap()) * snap();
+      const date = today();
+      const nowM = date === realToday() ? Math.ceil(T.minOfDay(env.now()) / snap()) * snap() : date > realToday() ? 0 : 24 * 60;   // 先の日は好きな時刻まで動かせる
       const startMin = T.toMin(edge === "a" ? p.start : p.end);
       const other = T.toMin(edge === "a" ? p.end : p.start);
       const minM = edge === "a" ? nowM : other + snap(), maxM = edge === "a" ? other - snap() : 24 * 60 - 5;
@@ -539,13 +540,33 @@
         } }))),
         el("div", { class: "row-end" }, [el("span"), el("button", { type: "button", text: "やめる", onclick: closeSheet })]));
     } else if (c.kind === "gap") {
-      kids.push(el("h3", { text: "未入力 " + T.fromMin(c.a) + "–" + T.fromMin(c.b) + "（" + T.dur(c.b - c.a) + "）" }),
-        el("div", { class: "muted", text: "何をしていましたか？ タップで記録します" }),
-        taskChips((t) => { mut((s) => T.assignGap(s, date, T.atMin(date, c.a), T.atMin(date, c.b), t)); closeSheet(); }, "", true));
-      const nm = el("input", { type: "text", placeholder: "新しい名前を入れて区分を押す" });
-      const add = (k) => { const v = nm.value.trim(); if (!v) { nm.focus(); return; } mut((s) => T.assignGap(s, date, T.atMin(date, c.a), T.atMin(date, c.b), T.addTask(s, v, "", k))); closeSheet(); };
-      kids.push(el("form", { class: "new-row", onsubmit: (e) => { e.preventDefault(); add("work"); } }, [nm,
-        el("span", { class: "kinds" }, T.KINDS.map((k) => el("button", { type: "button", class: "kd k-" + k.k, text: k.name, onclick: () => add(k.k) })))]));
+      // 未入力：予約と同じ入力（時刻・名前・区分・業務の種類）で記録する
+      const cur = c.draft = c.draft || { name: "", kind: "work", project: T.defaultType(S), start: T.fromMin(c.a), end: T.fromMin(c.b) };
+      const nm = el("input", { type: "text", class: "name-input", placeholder: "何をしていましたか？", list: "gapNames", "aria-label": "名前" });
+      nm.value = cur.name;
+      nm.oninput = () => { cur.name = nm.value; const t = S.tasks.find((x) => x.name === nm.value.trim()); if (t) { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); refreshSheet(); nm.focus(); } };
+      const names = el("datalist", { id: "gapNames" }, T.sortedTasks(S).map((t) => el("option", { value: t.name })));
+      const ts = (v, set) => { const i = el("input", { type: "time", step: "300" }); i.value = v; i.onchange = () => i.value && set(i.value); return i; };
+      const save = () => {
+        const v = nm.value.trim();
+        if (!v) { nm.focus(); return; }
+        if (T.toMin(cur.end) <= T.toMin(cur.start)) return;
+        mut((s) => {
+          const t = T.addTask(s, v, cur.project, cur.kind);
+          T.assignGap(s, date, T.atMin(date, T.toMin(cur.start)), T.atMin(date, T.toMin(cur.end)), Object.assign({}, t, { kind: cur.kind, project: cur.project }));
+        });
+        closeSheet();
+      };
+      nm.onkeydown = (ev) => { if (ev.key === "Enter" && !ev.isComposing) save(); };
+      kids.push(el("h3", { text: "未入力を記録する" }),
+        el("div", { class: "times" }, [ts(cur.start, (v) => { cur.start = v; }), el("span", { text: "〜" }), ts(cur.end, (v) => { cur.end = v; })]),
+        nm, names,
+        kindChips(cur.kind, (k) => { cur.kind = k; refreshSheet(); }),
+        typeChips(cur.project, (t) => { cur.project = t; refreshSheet(); }),
+        el("div", { class: "row-end" }, [
+          el("button", { type: "button", text: "離席にする", onclick: () => { mut((s) => T.assignGap(s, date, T.atMin(date, T.toMin(cur.start)), T.atMin(date, T.toMin(cur.end)), { id: null, name: "離席", kind: "away" })); closeSheet(); } }),
+          el("button", { type: "button", class: "primary", text: "保存", onclick: save })
+        ]));
     } else if (c.kind === "entry") {
       const f = T.findEntry(S, c.id);
       if (!f) return closeSheet();
