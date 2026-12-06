@@ -20,22 +20,12 @@
     </header>
 
     <section id="hoursCard" class="card hours" hidden>
-      <div class="card-title">今日の勤務</div>
-      <div class="hours-row">
-        <span class="lbl">開始</span>
-        <input type="time" id="hsStart" step="300">
-        <div class="chips" id="hsStartChips"></div>
-      </div>
-      <div class="hours-row">
-        <span class="lbl">終了</span>
-        <input type="time" id="hsEnd" step="300">
-        <div class="chips" id="hsEndChips"></div>
-      </div>
+      <div class="hours-row"><span class="lbl">開始</span><input type="time" id="hsStart" step="300"></div>
+      <div class="hours-row"><span class="lbl">終了</span><input type="time" id="hsEnd" step="300"></div>
       <div class="hours-row">
         <label class="lbl inline"><input type="checkbox" id="hsLunch"> 昼休み</label>
         <input type="time" id="hsLunchS" step="300"><span>〜</span><input type="time" id="hsLunchE" step="300">
       </div>
-      <button id="hsOk" class="primary wide">この時間で始める</button>
     </section>
 
     <section class="hero" id="hero">

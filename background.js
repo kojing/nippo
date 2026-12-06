@@ -48,7 +48,7 @@ async function refresh(s) {
   const date = T.dateStr(now);
   const d = s.days[date];
   const run = T.findRunning(s);
-  if (!d || !d.confirmed) {
+  if (!d) {
     await chrome.action.setBadgeText({ text: run ? "●" : "" });
   } else {
     const sm = T.summary(s, date, now);

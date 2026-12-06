@@ -30,35 +30,19 @@
   env.onChange((s) => { S = s; render(); if (sheetCtx) refreshSheet(); });
 
   // ---------- 勤務時間 ----------
-  function roundNow(step) { const m = T.minOfDay(env.now()); return T.fromMin(Math.round(m / step) * step); }
-  function addMin(hhmm, d) { return T.fromMin(Math.max(0, Math.min(24 * 60 - 5, T.toMin(hhmm) + d))); }
   function renderHours(d) {
     const st = S.settings;
     $("hsStart").value = d.start; $("hsEnd").value = d.end;
     $("hsLunch").checked = !!d.lunch;
     $("hsLunchS").value = d.lunch ? d.lunch.start : st.lunchStart;
     $("hsLunchE").value = d.lunch ? d.lunch.end : st.lunchEnd;
-    const chips = (box, items) => { box.replaceChildren(...items.map(([t, fn]) => el("button", { type: "button", text: t, onclick: fn }))); };
-    chips($("hsStartChips"), [
-      ["いま " + roundNow(5), () => setDay({ start: roundNow(5) })],
-      ["いつも " + st.start, () => setDay({ start: st.start })]
-    ]);
-    chips($("hsEndChips"), [
-      ["−15分", () => setDay({ end: addMin(d.end, -15) })],
-      ["+15分", () => setDay({ end: addMin(d.end, 15) })],
-      ["−1h", () => setDay({ end: addMin(st.end, -60) })],
-      ["いつも " + st.end, () => setDay({ end: st.end })],
-      ["+1h", () => setDay({ end: addMin(st.end, 60) })],
-      ["+2h", () => setDay({ end: addMin(st.end, 120) })]
-    ]);
   }
   function setDay(patch) { mut((s) => Object.assign(T.day(s, today()), patch)); }
   $("hsStart").onchange = (e) => e.target.value && setDay({ start: e.target.value });
   $("hsEnd").onchange = (e) => e.target.value && setDay({ end: e.target.value });
   const lunchChange = () => setDay({ lunch: $("hsLunch").checked ? { start: $("hsLunchS").value, end: $("hsLunchE").value } : null });
   $("hsLunch").onchange = lunchChange; $("hsLunchS").onchange = lunchChange; $("hsLunchE").onchange = lunchChange;
-  $("hsOk").onclick = () => { setDay({ confirmed: true }); $("hoursCard").hidden = true; autoOutlook(); };
-  $("hHours").onclick = () => { $("hoursCard").hidden = !$("hoursCard").hidden; };
+  $("hHours").onclick = () => { $("hoursCard").hidden = !$("hoursCard").hidden; render(); };
 
   // ---------- 作業 ----------
   function startTask(t) { mut((s) => T.start(s, t, env.now())); }
@@ -150,7 +134,6 @@
     const d = T.day(S, date);
     $("hDate").textContent = T.dateLabel(date);
     $("hHours").textContent = d.start + "–" + d.end + (d.lunch ? "" : "（昼休みなし）") + " ✎";
-    if (!d.confirmed && !T.findRunning(S)) $("hoursCard").hidden = false;
     if (!$("hoursCard").hidden) renderHours(d);
 
     const sm = T.summary(S, date, now);
@@ -400,39 +383,24 @@
       const f = T.findEntry(S, c.id);
       if (!f) return closeSheet();
       const e = f.entry;
-      const live = e.b == null;
-      const end = live ? env.now() : e.b;
-      const sm = T.summary(S, f.date, env.now());
-      const aM = T.minOfDay(e.a), bM = T.minOfDay(end);
-      const gapBefore = sm.r.segs.find((x) => x.type === "gap" && Math.abs(x.b - aM) < 1.5);
-      const gapAfter = live ? null : sm.r.segs.find((x) => x.type === "gap" && Math.abs(x.a - bM) < 1.5);
-      const setA = (m) => mut((s) => T.updateEntry(s, e.id, { a: T.atMin(f.date, m) }));
-      const setB = (m) => mut((s) => T.updateEntry(s, e.id, { b: T.atMin(f.date, m) }));
-      const stepRow = (label, m, set, isLive) => el("div", { class: "step-row" }, [
-        el("span", { class: "lbl", text: label }),
-        isLive ? el("span", { class: "muted grow", text: "いま（計測中）" }) : el("div", { class: "stepper" }, [
-          el("button", { type: "button", text: "−5", onclick: () => set(Math.round(m / 5) * 5 - 5) }),
-          timeInput(T.fromMin(Math.floor(m)), (v) => set(T.toMin(v))),
-          el("button", { type: "button", text: "+5", onclick: () => set(Math.round(m / 5) * 5 + 5) })
-        ])
-      ]);
-      kids.push(el("h3", { text: e.name + "（" + T.dur((end - e.a) / T.MIN) + "）" }),
+      const end = e.b == null ? env.now() : e.b;
+      // 業務内容：名前を変える（候補にあればその作業に付け替え、なければ新しい候補にする）
+      const nm = el("input", { type: "text", class: "name-input", "aria-label": "業務内容", list: "taskNames" });
+      nm.value = e.name;
+      nm.onchange = () => {
+        const v = nm.value.trim();
+        if (!v || v === e.name) return;
+        mut((s) => { const t = T.addTask(s, v, e.project, e.kind); T.applyEntryTask(s, e.id, Object.assign({}, t, { kind: e.kind })); });
+      };
+      nm.onkeydown = (ev) => { if (ev.key === "Enter" && !ev.isComposing) nm.blur(); };
+      const names = el("datalist", { id: "taskNames" }, T.sortedTasks(S).map((t) => el("option", { value: t.name })));
+      kids.push(el("div", { class: "muted", text: T.clock(e.a) + "–" + (e.b == null ? "いま" : T.clock(e.b)) + "・" + T.dur((end - e.a) / T.MIN) }),
+        nm, names,
         kindChips(e.kind, (k) => mut((s) => T.setEntryKind(s, e.id, k))),
-        el("div", { class: "muted", text: "付け替える" }),
-        taskChips((t) => mut((s) => T.applyEntryTask(s, e.id, t)), e.name, true),
-        stepRow("開始", aM, setA), stepRow("終了", bM, setB, live));
-      const fills = [];
-      if (gapBefore) fills.push(el("button", { type: "button", text: "↑ 前の未入力 " + T.dur(gapBefore.b - gapBefore.a) + " を含める", onclick: () => setA(gapBefore.a) }));
-      if (gapAfter) fills.push(el("button", { type: "button", text: "↓ 後の未入力 " + T.dur(gapAfter.b - gapAfter.a) + " を含める", onclick: () => setB(gapAfter.b) }));
-      if (fills.length) kids.push(el("div", { class: "chips" }, fills));
-      const mid = T.clock(e.a + (end - e.a) / 2);
-      const at = timeInput(mid, () => {});
-      kids.push(el("div", { class: "step-row" }, [el("span", { class: "lbl", text: "分ける" }), at,
-        el("button", { type: "button", text: "ここで2つに分ける", onclick: () => mut((s) => { const n = T.splitEntry(s, e.id, T.atMin(f.date, T.toMin(at.value)), env.now()); if (n) sheetCtx = { kind: "entry", id: n.id }; }) })]));
-      kids.push(el("div", { class: "row-end" }, [
-        el("button", { type: "button", class: "danger", text: "削除", onclick: () => { mut((s) => T.deleteEntry(s, e.id)); closeSheet(); } }),
-        el("button", { type: "button", class: "primary", text: "閉じる", onclick: closeSheet })
-      ]));
+        el("div", { class: "row-end" }, [
+          el("button", { type: "button", class: "danger", text: "削除", onclick: () => { mut((s) => T.deleteEntry(s, e.id)); closeSheet(); } }),
+          el("button", { type: "button", class: "primary", text: "閉じる", onclick: () => { if (nm.value.trim() !== e.name) nm.onchange(); closeSheet(); } })
+        ]));
     } else if (c.kind === "meeting") {
       const d = T.day(S, date);
       const m = d.meetings.find((x) => x.id === c.id);
@@ -553,7 +521,7 @@
 
   // ---------- 時計 ----------
   render();
-  if (T.day(S, today()).confirmed) autoOutlook();
+  autoOutlook();
   setInterval(renderNow, 1000);
   setInterval(render, 30000);
 })();

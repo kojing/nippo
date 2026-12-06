@@ -166,8 +166,6 @@ label.inline { display: flex; gap: 6px; align-items: center; margin: 2px 0; colo
 .icon.sync { font-size: 16px; }
 .icon.sync.fresh { color: var(--accent); border-color: var(--accent); }
 .icon.sync.busy { pointer-events: none; color: var(--muted); }
-.icon.sync.busy { animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 .tm-head { position: relative; }
 .tm-head b { white-space: nowrap; }
 .sync-msg { position: absolute; right: 0; top: 100%; margin-top: 3px; z-index: 3; background: var(--bg); padding: 1px 6px; border-radius: 4px; }
@@ -191,3 +189,5 @@ label.inline { display: flex; gap: 6px; align-items: center; margin: 2px 0; colo
 .kind-tabs .kd { flex: 1; padding: 6px 0; font-size: 13px; }
 .opt.create.one .nm { color: var(--accent); }
 .opt.create.one { flex-wrap: nowrap; } .opt.create.one .nm { flex: 1 1 0; }
+.name-input { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-size: 15px; font-weight: 600; }
+.icon.sync.busy { opacity: .45; }

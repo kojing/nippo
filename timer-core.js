@@ -53,7 +53,7 @@
       state.days[date] = {
         start: st.start, end: st.end,
         lunch: st.lunch ? { start: st.lunchStart, end: st.lunchEnd } : null,
-        meetings: [], log: [], confirmed: false, fetchedAt: 0
+        meetings: [], log: [], confirmed: true, fetchedAt: 0
       };
     }
     return state.days[date];
