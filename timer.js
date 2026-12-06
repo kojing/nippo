@@ -294,21 +294,98 @@
         if (Math.abs(ea - x.a) < 1) { blk.dataset.ea = f.entry.id; blk.append(handle("a", f, x, blk, sm)); }
         if (!live && f.entry.b != null && Math.abs(T.minOfDay(f.entry.b) - x.b) < 1) { blk.dataset.eb = f.entry.id; blk.append(handle("b", f, x, blk, sm)); }
       }
+      if (x.type === "plan") {
+        const p = (T.day(S, today()).plans || []).find((q) => q.id === x.ref);
+        if (p && Math.abs(T.toMin(p.start) - x.a) < 1) blk.append(planHandle("a", p, blk));
+        if (p && Math.abs(T.toMin(p.end) - x.b) < 1) blk.append(planHandle("b", p, blk));
+      }
       nodes.push(blk);
     }
     if (!past && nowMin >= top && nowMin <= bottom) nodes.push(el("div", { class: "vt-now", style: "top:" + y(nowMin) }));
     vt.replaceChildren(...nodes);
     // 空いている「これから」の時間をタップすると予約できる
-    vt.onclick = (ev) => {
+    // 「これから」の空いている所をドラッグして枠を作る（タップだけなら1時間）→ 詳細を設定する
+    vt.onclick = null;
+    vt.onpointerdown = (ev) => {
       if (ev.target !== vt && !ev.target.classList.contains("vt-line")) return;
-      const m = top + (ev.clientY - vt.getBoundingClientRect().top) / PX;
-      if (past || m < nowMin) return;
-      const st = Math.max(Math.ceil(nowMin / 5) * 5, Math.floor(m / 15) * 15);
-      openSheet({ kind: "plan", id: null, start: T.fromMin(st), end: T.fromMin(Math.min(24 * 60 - 5, st + 60)) });
+      const y0 = ev.clientY, vtTop = vt.getBoundingClientRect().top;
+      const minAt = (y) => top + (y - vtTop) / PX;
+      const floorM = Math.ceil(nowMin / snap()) * snap();
+      if (past || minAt(y0) < nowMin) return;
+      ev.preventDefault();
+      vt.setPointerCapture(ev.pointerId);
+      const s0 = Math.max(floorM, Math.floor(minAt(y0) / snap()) * snap());
+      const ghost = el("div", { class: "vt-blk c-plan k-think vt-ghost" }, [el("span", { class: "vt-name", text: "" })]);
+      vt.append(ghost);
+      let a = s0, b = s0 + snap(), moved = false;
+      const draw = () => {
+        ghost.style.top = ((a - top) * PX) + "px";
+        ghost.style.height = Math.max(2, (b - a) * PX - 1) + "px";
+        ghost.firstChild.textContent = T.fromMin(a) + "–" + T.fromMin(b) + "・" + T.dur(b - a);
+      };
+      draw();
+      const move = (mv) => {
+        if (Math.abs(mv.clientY - y0) > 4) moved = true;
+        const m = Math.round(minAt(mv.clientY) / snap()) * snap();
+        a = Math.max(floorM, Math.min(s0, m));
+        b = Math.min(Math.max(bottom, 24 * 60 - 5), Math.max(s0 + snap(), m));
+        draw();
+      };
+      const up = () => {
+        vt.removeEventListener("pointermove", move);
+        vt.removeEventListener("pointerup", up);
+        vt.removeEventListener("pointercancel", up);
+        ghost.remove();
+        if (!moved) { a = s0; b = Math.min(24 * 60 - 5, s0 + 60); }
+        openSheet({ kind: "plan", id: null, start: T.fromMin(a), end: T.fromMin(b) });
+      };
+      vt.addEventListener("pointermove", move);
+      vt.addEventListener("pointerup", up);
+      vt.addEventListener("pointercancel", up);
     };
     if (!segs.some((x) => !x.future && x.type !== "free")) vt.append(el("div", { class: "vt-empty", text: "まだ記録がありません" }));
   }
 
+  // 予約の枠の上下の端をドラッグして時刻を変える
+  function planHandle(edge, p, blk) {
+    const hd = el("div", { class: "vt-h vt-h-" + edge, title: "ドラッグで時刻を変える" });
+    const tip = el("div", { class: "vt-tip", hidden: "" });
+    hd.append(tip);
+    hd.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      hd.setPointerCapture(ev.pointerId);
+      const date = today(), nowM = Math.ceil(T.minOfDay(env.now()) / snap()) * snap();
+      const startMin = T.toMin(edge === "a" ? p.start : p.end);
+      const other = T.toMin(edge === "a" ? p.end : p.start);
+      const minM = edge === "a" ? nowM : other + snap(), maxM = edge === "a" ? other - snap() : 24 * 60 - 5;
+      drag = { moved: false, y0: ev.clientY, m: startMin };
+      tip.hidden = false; tip.textContent = T.fromMin(startMin);
+      blk.classList.add("dragging");
+      const topPx = parseFloat(blk.style.top), hPx = parseFloat(blk.style.height);
+      const move = (mv) => {
+        const m = Math.max(minM, Math.min(maxM, Math.round((startMin + (mv.clientY - drag.y0) / PX) / snap()) * snap()));
+        if (Math.abs(mv.clientY - drag.y0) > 3) drag.moved = true;
+        drag.m = m;
+        const d = (m - startMin) * PX;
+        if (edge === "a") { blk.style.top = (topPx + d) + "px"; blk.style.height = Math.max(2, hPx - d) + "px"; }
+        else blk.style.height = Math.max(2, hPx + d) + "px";
+        tip.textContent = T.fromMin(m);
+      };
+      const up = () => {
+        hd.removeEventListener("pointermove", move);
+        hd.removeEventListener("pointerup", up);
+        hd.removeEventListener("pointercancel", up);
+        const moved = drag.moved, m = drag.m;
+        setTimeout(() => { drag = null; render(); }, 0);
+        if (!moved || m === startMin) return;
+        mut((s) => { const q = (T.day(s, date).plans || []).find((z) => z.id === p.id); if (q) q[edge === "a" ? "start" : "end"] = T.fromMin(m); });
+      };
+      hd.addEventListener("pointermove", move);
+      hd.addEventListener("pointerup", up);
+      hd.addEventListener("pointercancel", up);
+    });
+    return hd;
+  }
   function handle(edge, f, x, blk, sm) {
     const hd = el("div", { class: "vt-h vt-h-" + edge, title: "ドラッグで時刻を変える" });
     const tip = el("div", { class: "vt-tip", hidden: "" });

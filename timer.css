@@ -130,7 +130,7 @@ label.inline { display: flex; gap: 6px; align-items: center; margin: 2px 0; colo
 .opt .del:hover { color: var(--c-gap); }
 .opt .del.armed { background: var(--c-gap); color: #fff; border-radius: 4px; }
 
-.vt { position: relative; margin: 8px 0 4px; touch-action: pan-y; }
+.vt { position: relative; margin: 8px 0 4px; touch-action: none; }
 .vt-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
 .vt-line.half { border-top-style: dashed; opacity: .6; }
 .vt-line span { position: absolute; top: -8px; left: 0; font-size: 10px; color: var(--muted); background: var(--bg); padding-right: 4px; font-variant-numeric: tabular-nums; }
@@ -237,3 +237,5 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .timeline .seg.c-plan { background: color-mix(in srgb, var(--k) 35%, transparent); }
 .vt { cursor: copy; }
 .vt-blk { cursor: pointer; }
+.vt-ghost { pointer-events: none; z-index: 5; }
+.vt-ghost .vt-name { font-weight: 600; }
