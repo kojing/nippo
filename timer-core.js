@@ -27,7 +27,7 @@
       version: 1,
       settings: {
         start: "09:30", end: "18:30", lunch: true, lunchStart: "12:00", lunchEnd: "13:00",
-        pomo: false, focusMin: 25, workTypes: "チーム作業、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
+        pomo: false, focusMin: 25, logRoundMin: 5, workTypes: "チーム作業、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
       },
       tasks: [],
       days: {},
@@ -74,28 +74,37 @@
   }
 
   // ---------- 操作 ----------
-  function stop(state, now) {
+  // ログの時刻は丸める（既定5分）。開始は切り捨て（10:32→10:30）、止めたときは近い方
+  function logUnit(state) { return Math.max(1, +state.settings.logRoundMin || 5) * MIN; }
+  function floorTs(state, t) { const u = logUnit(state); return Math.floor(t / u) * u; }
+  function nearTs(state, t) { const u = logUnit(state); return Math.round(t / u) * u; }
+  function stop(state, now, at) {
     const r = findRunning(state);
     if (!r) return null;
-    r.entry.b = now;
+    let b = at != null ? at : nearTs(state, now);
+    if (at == null && b <= r.entry.a) b = r.entry.a + logUnit(state);   // 止めるだけのときは最低1単位残す
+    r.entry.b = b;
     if (r.entry.b - r.entry.a < MIN) state.days[r.date].log = state.days[r.date].log.filter((e) => e !== r.entry);
     if (state.pomo && state.pomo.phase === "focus") state.pomo = null;
     return r.entry;
   }
   function start(state, task, now, opts) {
-    stop(state, now);
+    let a = floorTs(state, now);
+    const run = findRunning(state);
+    if (run) stop(state, now, Math.max(a, run.entry.a));          // 切り替え：前の作業はこの開始時刻で終わる
     const date = dateStr(now);
     const d = day(state, date);
+    // 直前に止めた作業の終わり（切り上がっていることがある）と重ならないように
+    const lastEnd = d.log.reduce((m, e) => (e.b != null && e.b <= now + logUnit(state) && e.b > m ? e.b : m), 0);
+    if (lastEnd > a) a = lastEnd;
     d.confirmed = true;
+    // 同じ作業にすぐ戻ったら、前の記録をつなげて続ける
+    const prev = d.log.find((e) => e.b === a && (task.id ? e.taskId === task.id : e.name === task.name));
+    if (prev) { prev.b = null; if (task.id) { const t = state.tasks.find((x) => x.id === task.id); if (t) t.last = now; } return prev; }
     const kind = kindOf(task.kind);
-    const e = { id: uid(), kind, taskId: task.id || null, name: task.name, project: task.project || "", a: now, b: null };
+    const e = { id: uid(), kind, taskId: task.id || null, name: task.name, project: task.project || "", a, b: null };
     d.log.push(e);
     if (task.id) { const t = state.tasks.find((x) => x.id === task.id); if (t) t.last = now; }
-    if (kind === "break") {
-      state.pomo = state.settings.pomo ? { phase: "rest", end: now + state.settings.restMin * MIN, taskId: (opts && opts.resumeId) || null } : null;
-    } else if (state.settings.pomo && !(opts && opts.keepPomo)) {
-      state.pomo = { phase: "focus", end: now + state.settings.focusMin * MIN, taskId: task.id || null };
-    }
     return e;
   }
   function addTask(state, name, project, kind) {
@@ -112,6 +121,8 @@
   }
   // 離席：実行中の作業を [a, b) で切って、間を離席にし、b から同じ作業を続ける
   function markAway(state, a, b, asKind) {
+    a = nearTs(state, a); b = nearTs(state, b);
+    if (b <= a) return;
     const r = findRunning(state);
     const date = dateStr(a);
     const d = day(state, date);
@@ -155,6 +166,8 @@
   }
   function assignGap(state, date, a, b, task) {
     const d = day(state, date);
+    a = nearTs(state, a); b = nearTs(state, b);
+    if (b <= a) return;
     d.log.push({ id: uid(), kind: kindOf(task.kind), taskId: task.id || null, name: task.name, project: task.project || "", a, b });
     sortLog(d);
   }
@@ -375,7 +388,7 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     workTypes, defaultType, typeOf, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,

@@ -248,7 +248,7 @@
 
   // ---------- 縦のタイムライン（ログの編集） ----------
   const PX = 1.6;          // 1分の高さ
-  const SNAP = 5;          // ドラッグは5分きざみ
+  const snap = () => Math.max(1, +S.settings.logRoundMin || 5);   // ドラッグも丸めの単位できざむ
   let drag = null;
   function openLogAt(m) {
     const box = $("logBox");
@@ -310,10 +310,10 @@
       const log = S.days[date].log;
       const neighbor = log.find((o) => o !== e && (edge === "a" ? o.b != null && Math.abs(o.b - e.a) < T.MIN / 2 : Math.abs(o.a - e.b) < T.MIN / 2));
       const other = edge === "a" ? T.minOfDay(e.b == null ? env.now() : e.b) : T.minOfDay(e.a);
-      let minM = edge === "a" ? 0 : other + SNAP, maxM = edge === "a" ? other - SNAP : Math.min(24 * 60, sm.r.nowMin);
+      let minM = edge === "a" ? 0 : other + snap(), maxM = edge === "a" ? other - snap() : Math.min(24 * 60, sm.r.nowMin);
       if (neighbor) {
-        if (edge === "a") minM = Math.max(minM, T.minOfDay(neighbor.a) + SNAP);
-        else maxM = Math.min(maxM, neighbor.b == null ? sm.r.nowMin - SNAP : T.minOfDay(neighbor.b) - SNAP);
+        if (edge === "a") minM = Math.max(minM, T.minOfDay(neighbor.a) + snap());
+        else maxM = Math.min(maxM, neighbor.b == null ? sm.r.nowMin - snap() : T.minOfDay(neighbor.b) - snap());
       }
       drag = { moved: false, y0: ev.clientY, m: startMin };
       tip.hidden = false; tip.textContent = T.fromMin(startMin);
@@ -324,7 +324,7 @@
       if (nb) nb.classList.add("dragging");
       const move = (mv) => {
         const raw = startMin + (mv.clientY - drag.y0) / PX;
-        const m = Math.max(minM, Math.min(maxM, Math.round(raw / SNAP) * SNAP));
+        const m = Math.max(minM, Math.min(maxM, Math.round(raw / snap()) * snap()));
         if (Math.abs(mv.clientY - drag.y0) > 3) drag.moved = true;
         drag.m = m;
         const d = (m - startMin) * PX;
@@ -521,7 +521,7 @@
 
   // ---------- 設定 ----------
   $("hSettings").onclick = () => { $("settingsCard").hidden = !$("settingsCard").hidden; render(); if (!$("settingsCard").hidden) $("settingsCard").scrollIntoView({ behavior: "smooth" }); };
-  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sIdle: "idleMin", sRound: "roundMin", sWorkCats: "workCats", sTypes: "workTypes", sReport: "reportPageId" };
+  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sIdle: "idleMin", sRound: "roundMin", sLogRound: "logRoundMin", sWorkCats: "workCats", sTypes: "workTypes", sReport: "reportPageId" };
   const CHK = { sLunch: "lunch", sAuto: "autoOutlook" };
   async function renderArchive() {
     const pend = Object.values(T.pendingByMonth(S)).reduce((n, m) => n + Object.keys(m).length, 0);
