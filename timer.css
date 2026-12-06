@@ -239,3 +239,10 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .vt-blk { cursor: pointer; }
 .vt-ghost { pointer-events: none; z-index: 5; }
 .vt-ghost .vt-name { font-weight: 600; }
+
+/* 右上のアイコン：線画でそろえる */
+.tm-head .icon { display: grid; place-items: center; width: 32px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.tm-head .icon:hover { background: var(--surface); color: var(--fg); }
+.tm-head .icon[aria-expanded="true"], #hSettings.on { background: var(--surface); color: var(--fg); }
+.tm-head .icon.nav { width: 24px; height: 24px; }
+.icon.sync.fresh { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
