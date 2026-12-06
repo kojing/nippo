@@ -1,0 +1,65 @@
+/* プレビュー用の TimerEnv：ブラウザ内だけで動くデモ。Outlookの代わりに架空の会議を返す */
+(function () {
+  "use strict";
+  const T = window.NippoTimer;
+  const KEY = "nippo-timer-demo";
+  let mem = null;
+  const listeners = [];
+  const read = () => { try { const v = localStorage.getItem(KEY); return v ? JSON.parse(v) : mem; } catch (e) { return mem; } };
+  const write = (s) => { mem = JSON.parse(JSON.stringify(s)); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
+  const nowMin = () => Math.floor(T.minOfDay(Date.now()));
+  const clampDay = (m) => Math.max(5, Math.min(24 * 60 - 5, m));
+
+  function seed() {
+    const s = T.defaults();
+    const date = T.dateStr(Date.now());
+    const n = nowMin();
+    const st = clampDay(Math.round((n - 280) / 5) * 5);
+    const d = T.day(s, date);
+    Object.assign(d, { start: T.fromMin(st), end: T.fromMin(clampDay(st + 540)), confirmed: true, lunch: { start: T.fromMin(st + 150), end: T.fromMin(st + 210) } });
+    const a = T.addTask(s, "UIアイコン差し替え", "専任プロジェクト");
+    const b = T.addTask(s, "仕様書レビュー", "専任プロジェクト");
+    T.addTask(s, "フォント調整", "基礎研究業務");
+    const at = (m) => T.atMin(date, m);
+    d.log.push(
+      { id: T.uid(), kind: "work", taskId: a.id, name: a.name, project: a.project, a: at(st + 5), b: at(st + 30) },
+      { id: T.uid(), kind: "work", taskId: b.id, name: b.name, project: b.project, a: at(st + 45), b: at(st + 118) },
+      { id: T.uid(), kind: "misc", taskId: "misc", name: "雑務", project: "", a: at(st + 118), b: at(st + 140) },
+      { id: T.uid(), kind: "work", taskId: a.id, name: a.name, project: a.project, a: at(st + 232), b: null }
+    );
+    a.last = Date.now();
+    T.mergeMeetings(s, date, events(st));
+    s.pomo = { phase: "focus", end: Date.now() + 9 * T.MIN, taskId: a.id };
+    return s;
+  }
+  function events(st) {
+    const n = nowMin();
+    return [
+      { title: "朝会", start: T.fromMin(st + 30), end: T.fromMin(st + 45), category: "会議", project: "" },
+      { title: "UI定例", start: T.fromMin(clampDay(n + 48)), end: T.fromMin(clampDay(n + 108)), category: "会議", project: "専任プロジェクト" },
+      { title: "ガイドライン作成", start: T.fromMin(clampDay(n + 120)), end: T.fromMin(clampDay(n + 150)), category: "制作", project: "非開発業務" },
+      { title: "1on1", start: T.fromMin(clampDay(n + 170)), end: T.fromMin(clampDay(n + 200)), category: "会議", project: "" }
+    ];
+  }
+
+  window.TimerEnv = {
+    demo: true,
+    now: () => Date.now(),
+    load: async () => { let s = read(); if (!s || !s.days || !s.days[T.dateStr(Date.now())]) { s = seed(); write(s); } return T.normalize(s); },
+    save: async (s) => { write(s); },
+    onChange: (fn) => listeners.push(fn),
+    fetchEvents: async (date) => {
+      await new Promise((r) => setTimeout(r, 600));
+      const d = (read() || {}).days || {};
+      const st = d[date] ? T.toMin(d[date].start) : nowMin() - 280;
+      return events(st);
+    },
+    copy: async (text) => {
+      try { await navigator.clipboard.writeText(text); } catch (e) {}
+      const box = document.getElementById("demoCopy");
+      if (box) { box.textContent = text; box.hidden = false; }
+    },
+    openApp: () => {},
+    reset: () => { try { localStorage.removeItem(KEY); } catch (e) {} mem = null; location.reload(); }
+  };
+})();

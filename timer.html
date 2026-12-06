@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>業務カウントダウン</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="timer.css">
+</head>
+<body>
+  <div id="timerApp" class="tm">
+    <header class="tm-head">
+      <div class="grow">
+        <b id="hDate"></b>
+        <button id="hHours" class="link" title="今日の勤務時間を変える"></button>
+      </div>
+      <button id="hSettings" class="icon" title="設定" aria-label="設定">⚙</button>
+    </header>
+
+    <section id="hoursCard" class="card hours" hidden>
+      <div class="card-title">今日の勤務</div>
+      <div class="hours-row">
+        <span class="lbl">開始</span>
+        <input type="time" id="hsStart" step="300">
+        <div class="chips" id="hsStartChips"></div>
+      </div>
+      <div class="hours-row">
+        <span class="lbl">終了</span>
+        <input type="time" id="hsEnd" step="300">
+        <div class="chips" id="hsEndChips"></div>
+      </div>
+      <div class="hours-row">
+        <label class="lbl inline"><input type="checkbox" id="hsLunch"> 昼休み</label>
+        <input type="time" id="hsLunchS" step="300"><span>〜</span><input type="time" id="hsLunchE" step="300">
+      </div>
+      <button id="hsOk" class="primary wide">この時間で始める</button>
+    </section>
+
+    <section class="metrics">
+      <div class="metric"><span>終業まで</span><b id="mUntil">―</b></div>
+      <div class="metric accent"><span>作業に使える</span><b id="mUsable">―</b></div>
+    </section>
+    <p class="muted next" id="mNext"></p>
+
+    <section id="prompts"></section>
+
+    <section class="card now" id="nowCard">
+      <div class="now-main">
+        <div class="grow">
+          <div class="now-name" id="nName">作業していません</div>
+          <div class="muted" id="nSub">下のボタンを押すと計測が始まります</div>
+        </div>
+        <b class="now-time" id="nTime"></b>
+      </div>
+      <div class="pomo" id="pomoBar" hidden><i id="pomoFill"></i></div>
+      <div class="now-actions">
+        <button id="nStop">止める</button>
+        <button id="nBreak">休憩</button>
+      </div>
+    </section>
+
+    <section class="tasks">
+      <div class="sec-head"><span>作業</span><button id="tEdit" class="link">並べ替え・編集</button></div>
+      <div class="task-grid" id="taskGrid"></div>
+      <form id="addForm" class="add-row">
+        <input type="text" id="addName" placeholder="新しい作業（Enterで開始）" autocomplete="off">
+      </form>
+    </section>
+
+    <section>
+      <div class="sec-head"><span>今日</span><span class="muted" id="tlStats"></span></div>
+      <div class="timeline" id="timeline"></div>
+      <div class="tl-hours" id="tlHours"></div>
+      <div class="legend">
+        <span><i class="c-work"></i>作業</span><span><i class="c-meeting"></i>会議</span><span><i class="c-misc"></i>雑務</span>
+        <span><i class="c-away"></i>離席</span><span><i class="c-gap"></i>未入力</span>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-head"><span>ログ</span><span class="muted">タップで編集</span></div>
+      <ul class="log" id="logList"></ul>
+    </section>
+
+    <section class="foot">
+      <button id="fOutlook">Outlookから会議を読む</button>
+      <button id="fCopy" class="primary">日報用にコピー</button>
+      <p class="muted" id="fNote"></p>
+    </section>
+
+    <section class="card" id="settingsCard" hidden>
+      <div class="card-title">設定</div>
+      <div class="set-grid">
+        <label>いつもの開始<input type="time" id="sStart" step="300"></label>
+        <label>いつもの終了<input type="time" id="sEnd" step="300"></label>
+        <label>昼休み 開始<input type="time" id="sLunchS" step="300"></label>
+        <label>昼休み 終了<input type="time" id="sLunchE" step="300"></label>
+        <label>集中（分）<input type="number" id="sFocus" min="5" step="5"></label>
+        <label>休憩（分）<input type="number" id="sRest" min="1" step="1"></label>
+        <label>離席とみなす（分）<input type="number" id="sIdle" min="1" step="1"></label>
+        <label>丸め（分）<input type="number" id="sRound" min="1" step="1"></label>
+      </div>
+      <label class="inline"><input type="checkbox" id="sPomo"> ポモドーロ（集中が終わったら知らせる）</label>
+      <label class="inline"><input type="checkbox" id="sLunch"> 昼休みを毎日入れる</label>
+      <label class="inline"><input type="checkbox" id="sAuto"> 最初に開いたときOutlookの会議を読む</label>
+      <label>作業として扱う予定の区分（読点区切り）<input type="text" id="sWorkCats"></label>
+    </section>
+  </div>
+
+  <div class="sheet-back" id="sheetBack" hidden></div>
+  <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true"></div>
+
+  <script src="core.js"></script>
+  <script src="nippo-adapter.js"></script>
+  <script src="confluence.js"></script>
+  <script src="sync.js"></script>
+  <script src="env-chrome.js"></script>
+  <script src="timer-core.js"></script>
+  <script src="timer-env-chrome.js"></script>
+  <script src="timer.js"></script>
+</body>
+</html>

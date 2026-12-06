@@ -1,12 +1,16 @@
 {
   "manifest_version": 3,
   "name": "Outlook日報アシスタント",
-  "version": "0.4.0",
-  "description": "日報システムの未提出日について、Outlookの予定から業務時間とプロジェクト別の作業時間を作り、日報に入力して一時保存します",
+  "version": "0.5.0",
+  "description": "Outlookの予定から日報を作り、一日の業務時間をカウントダウンします",
   "permissions": [
     "scripting",
     "storage",
-    "clipboardWrite"
+    "clipboardWrite",
+    "sidePanel",
+    "alarms",
+    "notifications",
+    "idle"
   ],
   "host_permissions": [
     "https://outlook.office.com/*",
@@ -23,10 +27,33 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "日報アシスタント"
+    "default_title": "日報アシスタント",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png"
+    }
   },
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "timer.html"
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "commands": {
+    "open-timer": {
+      "suggested_key": {
+        "default": "Alt+Shift+T"
+      },
+      "description": "業務カウントダウンを開く"
+    }
   }
 }
