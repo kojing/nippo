@@ -59,8 +59,9 @@
     </section>
 
     <details class="logbox" id="logBox">
-      <summary><span>ログ</span><span class="muted" id="tlStats"></span></summary>
-      <ul class="log" id="logList"></ul>
+      <summary><span class="ttl">ログ</span><span class="muted" id="tlStats"></span></summary>
+      <p class="muted vt-hint">ブロックをタップで編集、上下の端をドラッグで時刻を変えられます</p>
+      <div class="vt" id="vt"></div>
       <div class="log-foot">
         <button id="fOutlook" class="link">Outlookから会議を読む</button>
       </div>
@@ -76,7 +77,6 @@
         <label>昼休み 開始<input type="time" id="sLunchS" step="300"></label>
         <label>昼休み 終了<input type="time" id="sLunchE" step="300"></label>
         <label>集中（分）<input type="number" id="sFocus" min="5" step="5"></label>
-        <label>休憩（分）<input type="number" id="sRest" min="1" step="1"></label>
         <label>離席とみなす（分）<input type="number" id="sIdle" min="1" step="1"></label>
         <label>丸め（分）<input type="number" id="sRound" min="1" step="1"></label>
       </div>

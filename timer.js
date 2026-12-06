@@ -62,11 +62,6 @@
   // ---------- 作業 ----------
   function startTask(t) { mut((s) => T.start(s, t, env.now())); }
   $("nStop").onclick = () => mut((s) => T.stop(s, env.now()));
-  function startBreak() {
-    const run = T.findRunning(S);
-    if (run && run.entry.kind === "break") return;
-    mut((s) => T.start(s, { id: null, name: "休憩", kind: "break" }, env.now(), { resumeId: run && run.entry.taskId }));
-  }
   // ---------- 作業のプルダウン（選ぶ・自由入力・候補を消す） ----------
   const pick = $("pick"), list = $("pickList");
   let hi = 0, armed = null;
@@ -78,7 +73,6 @@
     const opts = T.sortedTasks(S).filter((t) => !q || t.name.toLowerCase().includes(q))
       .map((t) => ({ t, spent: spent.get(t.name) || 0, on: !!(run && run.entry.taskId === t.id) }));
     if (q && !S.tasks.some((t) => t.name.toLowerCase() === q)) opts.push({ create: pick.value.trim() });
-    if (!q || "休憩".includes(q)) opts.push({ brk: true, on: !!(run && run.entry.kind === "break") });
     return opts;
   }
   function openList() {
@@ -87,7 +81,6 @@
     list.replaceChildren(...(opts.length ? opts.map((o, i) => {
       const down = (e) => { e.preventDefault(); choose(o); };
       if (o.create) return el("li", { class: "opt create" + (i === hi ? " hi" : ""), role: "option", onmousedown: down }, [el("span", { class: "nm", text: "「" + o.create + "」を始める" })]);
-      if (o.brk) return el("li", { class: "opt brk" + (i === hi ? " hi" : "") + (o.on ? " on" : ""), role: "option", onmousedown: down }, [el("span", { class: "nm", text: "休憩" }), el("span", { class: "sp", text: o.on ? "休憩中" : "" })]);
       const isArmed = armed === o.t.id;
       return el("li", { class: "opt" + (i === hi ? " hi" : "") + (o.on ? " on" : "") + (o.t.kind === "misc" ? " misc" : ""), role: "option", onmousedown: down }, [
         el("span", { class: "nm", text: o.t.name }),
@@ -101,8 +94,7 @@
   }
   function closeList() { list.hidden = true; armed = null; pick.setAttribute("aria-expanded", "false"); }
   function choose(o) {
-    if (o.brk) startBreak();
-    else if (o.create) mut((s) => T.start(s, T.addTask(s, o.create), env.now()));
+    if (o.create) mut((s) => T.start(s, T.addTask(s, o.create), env.now()));
     else if (!o.on) startTask(o.t);
     pick.value = ""; hi = 0; closeList(); pick.blur();
   }
@@ -128,7 +120,6 @@
 
   function renderTasks() {
     const run = T.findRunning(S);
-    $("picker").classList.toggle("brk", !!(run && run.entry.kind === "break"));
     if (!list.hidden) openList();
   }
 
@@ -153,7 +144,7 @@
     renderNow();
     renderTasks();
     renderTimeline(sm);
-    renderLog(sm);
+    renderVT(sm);
     const t = sm.totals;
     $("tlStats").textContent = "実働 " + T.dur(sm.worked) + (t.gap ? "・未入力 " + T.dur(t.gap) : "") + (t.misc ? "・雑務 " + T.dur(t.misc) : "") + (t.away ? "・離席 " + T.dur(t.away) : "");
     $("logBox").classList.toggle("has-gap", t.gap >= (+S.settings.gapMin || 0) && t.gap > 0);
@@ -183,7 +174,7 @@
       bar.hidden = false;
       bar.classList.toggle("rest", p.phase === "rest");
       $("pomoFill").style.width = (100 * (1 - left / total)).toFixed(1) + "%";
-      bar.title = (p.phase === "focus" ? "集中" : "休憩") + " のこり " + T.dur(left / T.MIN);
+      bar.title = "集中 のこり " + T.dur(left / T.MIN);
       if (left === 0) {
         // バックグラウンドが動いていない環境（プレビュー）用
         if (env.demo) mut((s) => { s.pomo.phase = p.phase === "focus" ? "focusDone" : "restDone"; });
@@ -199,22 +190,14 @@
       const { a, b } = S.pendingAway;
       items.push(prompt(T.clock(a) + "〜" + T.clock(b) + "（" + T.dur((b - a) / T.MIN) + "）PCから離れていました", [
         ["作業していた", () => mut((s) => { s.pendingAway = null; })],
-        ["離席にする", () => mut((s) => { T.markAway(s, a, b, "away"); s.pendingAway = null; })],
-        ["休憩にする", () => mut((s) => { T.markAway(s, a, b, "break"); s.pendingAway = null; })]
+        ["離席にする", () => mut((s) => { T.markAway(s, a, b, "away"); s.pendingAway = null; })]
       ]));
     }
     const p = S.pomo;
     if (p && p.phase === "focusDone") {
-      items.push(prompt(S.settings.focusMin + "分たちました。ひと息つきますか？", [
-        ["休憩する " + S.settings.restMin + "分", startBreak],
-        ["続ける", () => mut((s) => { s.pomo = { phase: "focus", end: now + s.settings.focusMin * T.MIN, taskId: p.taskId }; })]
-      ]));
-    }
-    if (p && p.phase === "restDone") {
-      const t = S.tasks.find((x) => x.id === p.taskId);
-      items.push(prompt("休憩おわり", [
-        [t ? "「" + t.name + "」を再開" : "作業を選ぶ", () => t ? startTask(t) : mut((s) => { T.stop(s, now); s.pomo = null; })],
-        ["休憩を続ける", () => mut((s) => { s.pomo = null; })]
+      items.push(prompt(S.settings.focusMin + "分たちました", [
+        ["続ける", () => mut((s) => { s.pomo = { phase: "focus", end: now + s.settings.focusMin * T.MIN, taskId: p.taskId }; })],
+        ["止める", () => mut((s) => { T.stop(s, now); s.pomo = null; })]
       ]));
     }
     box.replaceChildren(...items);
@@ -233,7 +216,7 @@
       class: "seg c-" + x.type + (x.future ? " future" : ""),
       style: "left:" + pct(x.a) + ";width:" + (100 * (x.b - x.a) / span).toFixed(3) + "%",
       title: T.fromMin(x.a) + "–" + T.fromMin(x.b) + " " + (x.name || ""),
-      onclick: () => openSegSheet(x)
+      onclick: () => openLogAt(x.a)
     }));
     if (nowMin > lo && nowMin < hi) nodes.push(el("div", { class: "now-line", style: "left:" + pct(nowMin) }));
     tl.replaceChildren(...nodes);
@@ -242,20 +225,113 @@
     $("tlHours").replaceChildren(...hrs);
   }
 
-  function renderLog(sm) {
-    const rows = sm.r.segs.filter((x) => !x.future && x.type !== "free" && x.b - x.a >= 1).slice().reverse();
-    const ul = $("logList");
-    if (!rows.length) { ul.replaceChildren(el("li", { class: "empty", text: "まだ記録がありません" })); return; }
+  // ---------- 縦のタイムライン（ログの編集） ----------
+  const PX = 1.6;          // 1分の高さ
+  const SNAP = 5;          // ドラッグは5分きざみ
+  let drag = null;
+  function openLogAt(m) {
+    const box = $("logBox");
+    box.open = true;
+    render();
+    const vt = $("vt"), sm = T.summary(S, today(), env.now());
+    const top = Math.floor(sm.r.lo / 30) * 30;
+    window.scrollTo({ top: vt.getBoundingClientRect().top + window.scrollY + (m - top) * PX - 120, behavior: "smooth" });
+  }
+  function renderVT(sm) {
+    const { segs, lo, hi, nowMin } = sm.r;
+    const vt = $("vt");
+    if (drag) return;      // ドラッグ中は描き直さない
+    const top = Math.floor(lo / 30) * 30, bottom = Math.ceil(Math.max(hi, nowMin) / 30) * 30;
+    const y = (m) => ((m - top) * PX).toFixed(1) + "px";
+    vt.style.height = ((bottom - top) * PX) + "px";
+    const nodes = [];
+    for (let m = top; m <= bottom; m += 30) {
+      nodes.push(el("div", { class: "vt-line" + (m % 60 ? " half" : ""), style: "top:" + y(m) }, [m % 60 ? null : el("span", { text: T.fromMin(m) })]));
+    }
     const run = T.findRunning(S);
-    ul.replaceChildren(...rows.map((x) => {
-      const live = run && x.ref === run.entry.id && x.b >= Math.floor(sm.r.nowMin);
-      return el("li", { class: x.type, onclick: () => openSegSheet(x) }, [
-        el("span", { class: "dot c-" + x.type }),
-        el("span", { class: "t", text: T.fromMin(x.a) + "–" + (live ? "" : T.fromMin(x.b)) }),
-        el("span", { class: "n", text: x.name + (x.type === "meeting" ? "（会議）" : "") }),
-        el("span", { class: "d", text: T.dur(x.b - x.a) })
+    for (const x of segs) {
+      if (x.type === "free" || x.b - x.a < 1) continue;
+      const h = (x.b - x.a) * PX;
+      const f = x.ref && (x.type === "work" || x.type === "misc" || x.type === "away") ? T.findEntry(S, x.ref) : null;
+      const live = f && f.entry.b == null && x.b >= Math.floor(nowMin);
+      const blk = el("div", {
+        class: "vt-blk c-" + x.type + (x.future ? " future" : "") + (h < 34 ? " thin" : ""),
+        style: "top:" + y(x.a) + ";height:" + Math.max(2, h - 1).toFixed(1) + "px",
+        onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
+      }, [
+        el("span", { class: "vt-name", text: x.type === "gap" ? "未入力・タップで記録" : (x.name || "") + (x.type === "meeting" ? "（会議）" : "") }),
+        el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) })
       ]);
-    }));
+      // 端が記録の開始・終了と一致するときだけ、つまんで動かせる
+      if (f) {
+        const ea = T.minOfDay(f.entry.a);
+        if (Math.abs(ea - x.a) < 1) { blk.dataset.ea = f.entry.id; blk.append(handle("a", f, x, blk, sm)); }
+        if (!live && f.entry.b != null && Math.abs(T.minOfDay(f.entry.b) - x.b) < 1) { blk.dataset.eb = f.entry.id; blk.append(handle("b", f, x, blk, sm)); }
+      }
+      nodes.push(blk);
+    }
+    if (nowMin >= top && nowMin <= bottom) nodes.push(el("div", { class: "vt-now", style: "top:" + y(nowMin) }));
+    vt.replaceChildren(...nodes);
+    if (!segs.some((x) => !x.future && x.type !== "free")) vt.append(el("div", { class: "vt-empty", text: "まだ記録がありません" }));
+  }
+
+  function handle(edge, f, x, blk, sm) {
+    const hd = el("div", { class: "vt-h vt-h-" + edge, title: "ドラッグで時刻を変える" });
+    const tip = el("div", { class: "vt-tip", hidden: "" });
+    hd.append(tip);
+    hd.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      hd.setPointerCapture(ev.pointerId);
+      const e = f.entry, date = f.date;
+      const startMin = edge === "a" ? T.minOfDay(e.a) : T.minOfDay(e.b);
+      // くっついている前後の記録も一緒に動かす
+      const log = S.days[date].log;
+      const neighbor = log.find((o) => o !== e && (edge === "a" ? o.b != null && Math.abs(o.b - e.a) < T.MIN / 2 : Math.abs(o.a - e.b) < T.MIN / 2));
+      const other = edge === "a" ? T.minOfDay(e.b == null ? env.now() : e.b) : T.minOfDay(e.a);
+      let minM = edge === "a" ? 0 : other + SNAP, maxM = edge === "a" ? other - SNAP : Math.min(24 * 60, sm.r.nowMin);
+      if (neighbor) {
+        if (edge === "a") minM = Math.max(minM, T.minOfDay(neighbor.a) + SNAP);
+        else maxM = Math.min(maxM, neighbor.b == null ? sm.r.nowMin - SNAP : T.minOfDay(neighbor.b) - SNAP);
+      }
+      drag = { moved: false, y0: ev.clientY, m: startMin };
+      tip.hidden = false; tip.textContent = T.fromMin(startMin);
+      blk.classList.add("dragging");
+      const topPx = parseFloat(blk.style.top), hPx = parseFloat(blk.style.height);
+      const nb = neighbor ? $("vt").querySelector(edge === "a" ? '[data-eb="' + neighbor.id + '"]' : '[data-ea="' + neighbor.id + '"]') : null;
+      const nTop = nb ? parseFloat(nb.style.top) : 0, nH = nb ? parseFloat(nb.style.height) : 0;
+      if (nb) nb.classList.add("dragging");
+      const move = (mv) => {
+        const raw = startMin + (mv.clientY - drag.y0) / PX;
+        const m = Math.max(minM, Math.min(maxM, Math.round(raw / SNAP) * SNAP));
+        if (Math.abs(mv.clientY - drag.y0) > 3) drag.moved = true;
+        drag.m = m;
+        const d = (m - startMin) * PX;
+        if (edge === "a") { blk.style.top = (topPx + d) + "px"; blk.style.height = Math.max(2, hPx - d) + "px"; }
+        else blk.style.height = Math.max(2, hPx + d) + "px";
+        if (nb) {
+          if (edge === "a") nb.style.height = Math.max(2, nH + d) + "px";
+          else { nb.style.top = (nTop + d) + "px"; nb.style.height = Math.max(2, nH - d) + "px"; }
+        }
+        tip.textContent = T.fromMin(m) + (neighbor ? "（" + neighbor.name + "も）" : "");
+      };
+      const up = () => {
+        hd.removeEventListener("pointermove", move);
+        hd.removeEventListener("pointerup", up);
+        hd.removeEventListener("pointercancel", up);
+        const moved = drag.moved, m = drag.m;
+        setTimeout(() => { drag = null; render(); }, 0);
+        if (!moved || Math.abs(m - startMin) < 1) return;
+        const at = T.atMin(date, m);
+        mut((s) => {
+          T.updateEntry(s, e.id, edge === "a" ? { a: at } : { b: at });
+          if (neighbor) T.updateEntry(s, neighbor.id, edge === "a" ? { b: at } : { a: at });
+        });
+      };
+      hd.addEventListener("pointermove", move);
+      hd.addEventListener("pointerup", up);
+      hd.addEventListener("pointercancel", up);
+    });
+    return hd;
   }
 
   // ---------- 編集シート ----------
@@ -274,7 +350,7 @@
 
   function taskChips(onPick, currentName, withSpecial) {
     const list = T.sortedTasks(S).map((t) => [t.name, t]);
-    if (withSpecial) list.push(["休憩", { id: null, name: "休憩", kind: "break" }], ["離席", { id: null, name: "離席", kind: "away" }]);
+    if (withSpecial) list.push(["離席", { id: null, name: "離席", kind: "away" }]);
     return el("div", { class: "chips" }, list.map(([n, t]) => el("button", { type: "button", class: n === currentName ? "on" : "", text: n, onclick: () => onPick(t) })));
   }
   function timeInput(value, onchange) {
@@ -299,20 +375,35 @@
       if (!f) return closeSheet();
       const e = f.entry;
       const live = e.b == null;
-      kids.push(el("h3", { text: e.name + "（" + T.dur(((live ? env.now() : e.b) - e.a) / T.MIN) + "）" }),
+      const end = live ? env.now() : e.b;
+      const sm = T.summary(S, f.date, env.now());
+      const aM = T.minOfDay(e.a), bM = T.minOfDay(end);
+      const gapBefore = sm.r.segs.find((x) => x.type === "gap" && Math.abs(x.b - aM) < 1.5);
+      const gapAfter = live ? null : sm.r.segs.find((x) => x.type === "gap" && Math.abs(x.a - bM) < 1.5);
+      const setA = (m) => mut((s) => T.updateEntry(s, e.id, { a: T.atMin(f.date, m) }));
+      const setB = (m) => mut((s) => T.updateEntry(s, e.id, { b: T.atMin(f.date, m) }));
+      const stepRow = (label, m, set, isLive) => el("div", { class: "step-row" }, [
+        el("span", { class: "lbl", text: label }),
+        isLive ? el("span", { class: "muted grow", text: "いま（計測中）" }) : el("div", { class: "stepper" }, [
+          el("button", { type: "button", text: "−5", onclick: () => set(Math.round(m / 5) * 5 - 5) }),
+          timeInput(T.fromMin(Math.floor(m)), (v) => set(T.toMin(v))),
+          el("button", { type: "button", text: "+5", onclick: () => set(Math.round(m / 5) * 5 + 5) })
+        ])
+      ]);
+      kids.push(el("h3", { text: e.name + "（" + T.dur((end - e.a) / T.MIN) + "）" }),
+        el("div", { class: "muted", text: "作業を付け替える" }),
         taskChips((t) => mut((s) => T.applyEntryTask(s, e.id, t)), e.name, true),
-        el("div", { class: "times" }, [
-          timeInput(T.clock(e.a), (v) => mut((s) => T.updateEntry(s, e.id, { a: T.atMin(f.date, T.toMin(v)) }))),
-          el("span", { text: "〜" }),
-          live ? el("span", { class: "muted", text: "いま（計測中）" }) : timeInput(T.clock(e.b), (v) => mut((s) => T.updateEntry(s, e.id, { b: T.atMin(f.date, T.toMin(v)) })))
-        ]));
-      const mid = T.clock(e.a + ((live ? env.now() : e.b) - e.a) / 2);
+        stepRow("開始", aM, setA), stepRow("終了", bM, setB, live));
+      const fills = [];
+      if (gapBefore) fills.push(el("button", { type: "button", text: "↑ 前の未入力 " + T.dur(gapBefore.b - gapBefore.a) + " を含める", onclick: () => setA(gapBefore.a) }));
+      if (gapAfter) fills.push(el("button", { type: "button", text: "↓ 後の未入力 " + T.dur(gapAfter.b - gapAfter.a) + " を含める", onclick: () => setB(gapAfter.b) }));
+      if (fills.length) kids.push(el("div", { class: "chips" }, fills));
+      const mid = T.clock(e.a + (end - e.a) / 2);
       const at = timeInput(mid, () => {});
-      kids.push(el("div", { class: "times" }, [el("span", { class: "muted", text: "分ける" }), at,
-        el("button", { type: "button", text: "ここで分ける", onclick: () => mut((s) => { const n = T.splitEntry(s, e.id, T.atMin(f.date, T.toMin(at.value)), env.now()); if (n) sheetCtx = { kind: "entry", id: n.id }; }) })]));
+      kids.push(el("div", { class: "step-row" }, [el("span", { class: "lbl", text: "分ける" }), at,
+        el("button", { type: "button", text: "ここで2つに分ける", onclick: () => mut((s) => { const n = T.splitEntry(s, e.id, T.atMin(f.date, T.toMin(at.value)), env.now()); if (n) sheetCtx = { kind: "entry", id: n.id }; }) })]));
       kids.push(el("div", { class: "row-end" }, [
         el("button", { type: "button", class: "danger", text: "削除", onclick: () => { mut((s) => T.deleteEntry(s, e.id)); closeSheet(); } }),
-        live ? el("button", { type: "button", text: "止める", onclick: () => { mut((s) => T.stop(s, env.now())); closeSheet(); } }) : null,
         el("button", { type: "button", class: "primary", text: "閉じる", onclick: closeSheet })
       ]));
     } else if (c.kind === "meeting") {
@@ -377,7 +468,7 @@
 
   // ---------- 設定 ----------
   $("hSettings").onclick = () => { $("settingsCard").hidden = !$("settingsCard").hidden; if (!$("settingsCard").hidden) $("settingsCard").scrollIntoView({ behavior: "smooth" }); };
-  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sFocus: "focusMin", sRest: "restMin", sIdle: "idleMin", sRound: "roundMin", sWorkCats: "workCats" };
+  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sFocus: "focusMin", sIdle: "idleMin", sRound: "roundMin", sWorkCats: "workCats" };
   const CHK = { sPomo: "pomo", sLunch: "lunch", sAuto: "autoOutlook" };
   function renderSettings() {
     if ($("settingsCard").hidden) return;

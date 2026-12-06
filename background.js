@@ -39,11 +39,8 @@ async function refresh(s) {
 async function pomoDone(s) {
   if (s.pomo.phase === "focus") {
     s.pomo.phase = "focusDone";
-    notify("pomo", s.settings.focusMin + "分たちました", "ひと息つきますか？", ["休憩する", "続ける"]);
-  } else {
-    s.pomo.phase = "restDone";
-    notify("pomo", "休憩おわり", "作業に戻りますか？", ["再開する"]);
-  }
+    notify("pomo", s.settings.focusMin + "分たちました", "続けますか？", ["続ける", "止める"]);
+  } else s.pomo = null;
   await save(s);
 }
 function notify(id, title, message, buttons) {
@@ -58,12 +55,8 @@ chrome.notifications.onButtonClicked.addListener(async (id, idx) => {
   const s = await load();
   const now = Date.now();
   if (s.pomo && s.pomo.phase === "focusDone") {
-    const run = T.findRunning(s);
-    if (idx === 0) T.start(s, { id: null, name: "休憩", kind: "break" }, now, { resumeId: run && run.entry.taskId });
-    else s.pomo = { phase: "focus", end: now + s.settings.focusMin * T.MIN, taskId: s.pomo.taskId };
-  } else if (s.pomo && s.pomo.phase === "restDone") {
-    const t = s.tasks.find((x) => x.id === s.pomo.taskId);
-    if (t) T.start(s, t, now); else { T.stop(s, now); s.pomo = null; }
+    if (idx === 0) s.pomo = { phase: "focus", end: now + s.settings.focusMin * T.MIN, taskId: s.pomo.taskId };
+    else { T.stop(s, now); s.pomo = null; }
   }
   chrome.notifications.clear(id);
   await save(s);
