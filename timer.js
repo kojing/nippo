@@ -63,36 +63,43 @@
   // ---------- 作業 ----------
   function startTask(t) { mut((s) => T.start(s, t, env.now())); }
   $("nStop").onclick = () => mut((s) => T.stop(s, env.now()));
-  $("nBreak").onclick = () => {
+  function startBreak() {
     const run = T.findRunning(S);
     if (run && run.entry.kind === "break") return;
     mut((s) => T.start(s, { id: null, name: "休憩", kind: "break" }, env.now(), { resumeId: run && run.entry.taskId }));
-  };
+  }
   $("addForm").onsubmit = (e) => {
     e.preventDefault();
     const name = $("addName").value.trim();
     if (!name) return;
     $("addName").value = "";
+    $("addForm").hidden = true;
     mut((s) => { const t = T.addTask(s, name); T.start(s, t, env.now()); });
   };
   $("tEdit").onclick = () => { editingTasks = !editingTasks; render(); };
+  function showAdd() { $("addForm").hidden = false; $("addName").focus(); }
 
   function renderTasks() {
     const run = T.findRunning(S);
     const grid = $("taskGrid");
     grid.classList.toggle("editing", editingTasks);
-    $("tEdit").textContent = editingTasks ? "おわる" : "並べ替え・編集";
-    const date = today();
-    const sm = T.summary(S, date, env.now());
+    $("tEdit").textContent = editingTasks ? "編集をおわる" : "作業ボタンを編集";
+    const sm = T.summary(S, today(), env.now());
     const spent = new Map(sm.items.map((x) => [x.name, x.minutes]));
-    grid.replaceChildren(...T.sortedTasks(S).slice(0, editingTasks ? 99 : 10).map((t) => {
+    const btns = T.sortedTasks(S).slice(0, editingTasks ? 99 : 8).map((t) => {
       const on = run && run.entry.taskId === t.id;
       const m = spent.get(t.name);
       return el("button", {
         class: "task-btn" + (on ? " on" : "") + (t.kind === "misc" ? " misc" : ""),
         onclick: () => editingTasks ? openTaskSheet(t.id) : (on ? null : startTask(t))
-      }, [el("b", { text: (t.pinned ? "★ " : "") + t.name }), el("small", { text: [t.project, m ? T.dur(m) : ""].filter(Boolean).join("・") || " " })]);
-    }));
+      }, [el("b", { text: t.name }), m ? el("small", { text: T.dur(m) }) : null]);
+    });
+    if (!editingTasks) {
+      const onBreak = run && run.entry.kind === "break";
+      btns.push(el("button", { class: "task-btn sub" + (onBreak ? " on" : ""), onclick: startBreak }, [el("b", { text: "休憩" })]));
+      btns.push(el("button", { class: "task-btn sub", onclick: showAdd, "aria-label": "作業を追加" }, [el("b", { text: "＋" })]));
+    }
+    grid.replaceChildren(...btns);
   }
 
   // ---------- 画面全体 ----------
@@ -106,11 +113,11 @@
     if (!$("hoursCard").hidden) renderHours(d);
 
     const sm = T.summary(S, date, now);
-    $("mUntil").textContent = sm.afterEnd ? "終了" : T.dur(sm.untilEnd);
     $("mUsable").textContent = T.dur(sm.usable);
-    document.querySelector(".metric.accent").classList.toggle("over", sm.afterEnd);
-    $("mNext").textContent = sm.next ? "次の会議：" + sm.next.start + " " + sm.next.title + "（あと " + T.dur(sm.nextIn) + "）"
-      : (sm.futureLunch ? "このあと昼休み " + T.dur(sm.futureLunch) : "このあとの会議はありません");
+    $("hero").classList.toggle("over", sm.afterEnd);
+    const sub = [sm.afterEnd ? "終業時刻を過ぎました" : d.end + " まで " + T.dur(sm.untilEnd)];
+    if (sm.next) sub.push("次 " + sm.next.start + " " + sm.next.title);
+    $("mSub").textContent = sub.join("・");
 
     renderPrompts();
     renderNow();
@@ -118,31 +125,26 @@
     renderTimeline(sm);
     renderLog(sm);
     const t = sm.totals;
-    $("tlStats").textContent = "実働 " + T.dur(sm.worked) + (t.gap ? "・未入力 " + T.dur(t.gap) : "");
-    $("fNote").textContent = [
-      "作業 " + T.dur(t.work), "会議 " + T.dur(t.meeting), "雑務 " + T.dur(t.misc), "離席 " + T.dur(t.away), "未入力 " + T.dur(t.gap)
-    ].join("・") + (d.fetchedAt ? "（会議 " + T.clock(d.fetchedAt) + " 読み込み）" : "");
+    $("tlStats").textContent = "実働 " + T.dur(sm.worked) + (t.gap ? "・未入力 " + T.dur(t.gap) : "") + (t.misc ? "・雑務 " + T.dur(t.misc) : "") + (t.away ? "・離席 " + T.dur(t.away) : "");
+    $("logBox").classList.toggle("has-gap", t.gap >= (+S.settings.gapMin || 0) && t.gap > 0);
     renderSettings();
   }
 
   function renderNow() {
     const now = env.now();
     const run = T.findRunning(S);
-    const card = $("nowCard");
-    card.classList.toggle("idle", !run);
+    $("nowCard").classList.toggle("idle", !run);
     if (run) {
       $("nName").textContent = run.entry.name;
-      $("nSub").textContent = T.clock(run.entry.a) + " から" + (run.entry.project ? "・" + run.entry.project : "");
       $("nTime").textContent = T.dur((now - run.entry.a) / T.MIN);
     } else {
-      $("nName").textContent = "作業していません";
       const sm = T.summary(S, today(), now);
-      const lastGap = sm.gaps[sm.gaps.length - 1];
-      $("nSub").textContent = lastGap && lastGap.b >= Math.floor(sm.r.nowMin) - 1 ? "未入力 " + T.dur(lastGap.b - lastGap.a) + " がたまっています" : "下のボタンを押すと計測が始まります";
+      const g = sm.gaps[sm.gaps.length - 1];
+      const live = g && g.b >= Math.floor(sm.r.nowMin) - 1;
+      $("nName").textContent = live ? "止まっています（未入力 " + T.dur(g.b - g.a) + "）" : "止まっています";
       $("nTime").textContent = "";
     }
-    $("nStop").disabled = !run;
-    $("nBreak").textContent = run && run.entry.kind === "break" ? "休憩中" : "休憩";
+    $("nStop").hidden = !run;
     const p = S.pomo;
     const bar = $("pomoBar");
     if (S.settings.pomo && p && (p.phase === "focus" || p.phase === "rest")) {
@@ -174,7 +176,7 @@
     const p = S.pomo;
     if (p && p.phase === "focusDone") {
       items.push(prompt(S.settings.focusMin + "分たちました。ひと息つきますか？", [
-        ["休憩する " + S.settings.restMin + "分", () => $("nBreak").click()],
+        ["休憩する " + S.settings.restMin + "分", startBreak],
         ["続ける", () => mut((s) => { s.pomo = { phase: "focus", end: now + s.settings.focusMin * T.MIN, taskId: p.taskId }; })]
       ]));
     }

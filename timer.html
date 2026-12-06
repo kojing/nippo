@@ -36,57 +36,43 @@
       <button id="hsOk" class="primary wide">この時間で始める</button>
     </section>
 
-    <section class="metrics">
-      <div class="metric"><span>終業まで</span><b id="mUntil">―</b></div>
-      <div class="metric accent"><span>作業に使える</span><b id="mUsable">―</b></div>
+    <section class="hero" id="hero">
+      <span class="hero-label">作業に使える</span>
+      <b class="hero-num" id="mUsable">―</b>
+      <span class="hero-sub" id="mSub"></span>
+      <div class="timeline" id="timeline"></div>
+      <div class="tl-hours" id="tlHours"></div>
     </section>
-    <p class="muted next" id="mNext"></p>
 
     <section id="prompts"></section>
 
-    <section class="card now" id="nowCard">
-      <div class="now-main">
-        <div class="grow">
-          <div class="now-name" id="nName">作業していません</div>
-          <div class="muted" id="nSub">下のボタンを押すと計測が始まります</div>
-        </div>
-        <b class="now-time" id="nTime"></b>
+    <section class="now" id="nowCard">
+      <span class="now-dot"></span>
+      <div class="grow">
+        <div class="now-name" id="nName"></div>
+        <div class="pomo" id="pomoBar" hidden><i id="pomoFill"></i></div>
       </div>
-      <div class="pomo" id="pomoBar" hidden><i id="pomoFill"></i></div>
-      <div class="now-actions">
-        <button id="nStop">止める</button>
-        <button id="nBreak">休憩</button>
-      </div>
+      <b class="now-time" id="nTime"></b>
+      <button id="nStop">止める</button>
     </section>
 
     <section class="tasks">
-      <div class="sec-head"><span>作業</span><button id="tEdit" class="link">並べ替え・編集</button></div>
       <div class="task-grid" id="taskGrid"></div>
-      <form id="addForm" class="add-row">
-        <input type="text" id="addName" placeholder="新しい作業（Enterで開始）" autocomplete="off">
+      <form id="addForm" class="add-row" hidden>
+        <input type="text" id="addName" placeholder="作業名を入れてEnter" autocomplete="off">
       </form>
     </section>
 
-    <section>
-      <div class="sec-head"><span>今日</span><span class="muted" id="tlStats"></span></div>
-      <div class="timeline" id="timeline"></div>
-      <div class="tl-hours" id="tlHours"></div>
-      <div class="legend">
-        <span><i class="c-work"></i>作業</span><span><i class="c-meeting"></i>会議</span><span><i class="c-misc"></i>雑務</span>
-        <span><i class="c-away"></i>離席</span><span><i class="c-gap"></i>未入力</span>
-      </div>
-    </section>
-
-    <section>
-      <div class="sec-head"><span>ログ</span><span class="muted">タップで編集</span></div>
+    <details class="logbox" id="logBox">
+      <summary><span>ログ</span><span class="muted" id="tlStats"></span></summary>
       <ul class="log" id="logList"></ul>
-    </section>
+      <div class="log-foot">
+        <button id="fOutlook" class="link">Outlookから会議を読む</button>
+        <button id="tEdit" class="link">作業ボタンを編集</button>
+      </div>
+    </details>
 
-    <section class="foot">
-      <button id="fOutlook">Outlookから会議を読む</button>
-      <button id="fCopy" class="primary">日報用にコピー</button>
-      <p class="muted" id="fNote"></p>
-    </section>
+    <button id="fCopy" class="copy">日報用にコピー</button>
 
     <section class="card" id="settingsCard" hidden>
       <div class="card-title">設定</div>
