@@ -52,18 +52,14 @@
       <button type="button" id="nStop" class="stop" aria-label="止める" title="止める"><span></span></button>
     </section>
 
-    <details class="logbox" id="logBox">
+    <details class="logbox" id="logBox" open>
       <summary><span class="ttl">ログ</span><span class="muted" id="tlStats"></span></summary>
-      <p class="muted vt-hint">ブロックをタップで編集、上下の端をドラッグで時刻を変えられます</p>
+      <p class="muted vt-hint">タップで編集・上下の端をドラッグで時刻を変更</p>
       <div class="vt" id="vt"></div>
       <div class="log-foot">
       </div>
     </details>
 
-    <section class="nippo">
-      <div class="nippo-head"><span>日報にコピー</span><span class="muted" id="nippoNote"></span></div>
-      <div class="nippo-btns" id="nippoBtns"></div>
-    </section>
 
     <section class="card" id="settingsCard" hidden>
       <div class="card-title">設定</div>
@@ -89,6 +85,10 @@
         <button type="button" id="openReport">振り返りを開く</button>
         <button type="button" id="openApp">日報まとめを開く</button>
       </div>
+    </section>
+    <section class="nippo" id="nippoFoot">
+      <div class="nippo-head"><span>日報にコピー</span><span class="muted" id="nippoNote"></span></div>
+      <div class="nippo-btns" id="nippoBtns"></div>
     </section>
   </div>
 

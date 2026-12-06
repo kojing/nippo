@@ -27,7 +27,7 @@
       version: 1,
       settings: {
         start: "09:30", end: "18:30", lunch: true, lunchStart: "12:00", lunchEnd: "13:00",
-        pomo: false, focusMin: 25, logRoundMin: 5, workTypes: "チーム作業、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
+        pomo: false, focusMin: 25, logRoundMin: 5, workTypes: "プロジェクト業務、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
       },
       tasks: [],
       days: {},
@@ -45,11 +45,25 @@
     s.days = s.days || {};
     s.archive = s.archive || {};
     s.meetingTypes = s.meetingTypes || {};
+    renameType(s, "チーム作業", "プロジェクト業務");
     s.settings.pomo = false;   // ポモドーロはやめた（古い設定が残っていても使わない）
     s.pomo = null;
     return s;
   }
 
+  // 種類の名前を変えた（チーム作業→プロジェクト業務）。記録・記憶・設定をまとめて置き換える
+  function renameType(s, from, to) {
+    if (!String(s.settings.workTypes || "").includes(from)) return;
+    s.settings.workTypes = String(s.settings.workTypes).split(from).join(to);
+    const kw = s.settings.typeKeywords || {};
+    if (kw[from] != null) { kw[to] = kw[from]; delete kw[from]; }
+    s.tasks.forEach((t) => { if (t.project === from) t.project = to; });
+    for (const k in s.meetingTypes) if (s.meetingTypes[k] === from) s.meetingTypes[k] = to;
+    for (const d in s.days) {
+      s.days[d].log.forEach((e) => { if (e.project === from) e.project = to; });
+      s.days[d].meetings.forEach((m) => { if (m.project === from) m.project = to; });
+    }
+  }
   function day(state, date) {
     if (!state.days[date]) {
       const st = state.settings;

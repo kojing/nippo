@@ -211,3 +211,10 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .nippo-btn.done { border-color: var(--accent); }
 .nippo-btn.done small { color: var(--accent); }
 .opt .ty-s { font-size: 11px; color: var(--muted); flex: none; }
+
+.tm { padding-bottom: 0; }
+.nippo { position: sticky; bottom: 0; z-index: 6; background: var(--bg); border-top: 1px solid var(--line); padding: 8px 12px 10px; max-width: 480px; margin: 0 auto; box-shadow: 0 -6px 12px -8px rgba(0,0,0,.18); }
+.nippo-btn b { font-size: 13px; line-height: 1.3; }
+.vt-blk.thin .vt-name { font-size: 11px; }
+.nippo-btn { padding: 8px 4px; }
+.nippo-btn b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

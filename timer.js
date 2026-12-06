@@ -247,7 +247,7 @@
   }
 
   // ---------- 縦のタイムライン（ログの編集） ----------
-  const PX = 1.6;          // 1分の高さ
+  let PX = 1.6;            // 1分の高さ（勤務時間が画面の高さに収まるように毎回決める）
   const snap = () => Math.max(1, +S.settings.logRoundMin || 5);   // ドラッグも丸めの単位できざむ
   let drag = null;
   function openLogAt(m) {
@@ -264,6 +264,10 @@
     if (drag) return;      // ドラッグ中は描き直さない
     const past = nowMin >= 24 * 60;   // 過去の日は「いま」を描かない
     const top = Math.floor(lo / 30) * 30, bottom = Math.ceil((past ? hi : Math.max(hi, nowMin)) / 30) * 30;
+    // 勤務時間（とその日の記録）が、フッターを除いた画面の高さいっぱいに入る縮尺
+    const foot = $("nippoFoot") ? $("nippoFoot").offsetHeight : 0;
+    const avail = Math.max(320, window.innerHeight - foot - 96);
+    PX = Math.max(0.7, Math.min(3, avail / Math.max(60, bottom - top)));
     const y = (m) => ((m - top) * PX).toFixed(1) + "px";
     vt.style.height = ((bottom - top) * PX) + "px";
     const nodes = [];
@@ -573,4 +577,6 @@
   autoOutlook();
   setInterval(renderNow, 1000);
   setInterval(render, 30000);
+  let resizeT = 0;
+  window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(render, 150); });
 })();

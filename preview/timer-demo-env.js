@@ -17,10 +17,10 @@
     const st = clampDay(Math.round((n - 280) / 5) * 5);
     const d = T.day(s, date);
     Object.assign(d, { start: T.fromMin(st), end: T.fromMin(clampDay(st + 540)), confirmed: true, lunch: { start: T.fromMin(st + 150), end: T.fromMin(st + 210) } });
-    const a = T.addTask(s, "UIアイコン差し替え", "チーム作業");
-    const b = T.addTask(s, "仕様書レビュー", "チーム作業", "think");
+    const a = T.addTask(s, "UIアイコン差し替え", "プロジェクト業務");
+    const b = T.addTask(s, "仕様書レビュー", "プロジェクト業務", "think");
     T.addTask(s, "フォント調整", "基礎研究（DRE）", "think");
-    const c = T.addTask(s, "画面遷移の相談", "チーム作業", "talk");
+    const c = T.addTask(s, "画面遷移の相談", "プロジェクト業務", "talk");
     T.addTask(s, "UI談義", "非開発業務（NRE）", "think");
     const at = (m) => T.atMin(date, m);
     d.log.push(
