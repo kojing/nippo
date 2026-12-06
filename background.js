@@ -1,16 +1,46 @@
 /* 業務カウントダウン：バッジ・ポモドーロの通知・離席の検出 */
-importScripts("timer-core.js");
+importScripts("timer-core.js", "confluence.js", "timer-sync.js");
 const T = self.NippoTimer;
 const KEY = "timer";
 
 async function load() { const g = await chrome.storage.local.get(KEY); return T.normalize(g[KEY]); }
 async function save(s) { await chrome.storage.local.set({ [KEY]: s }); }
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {});
+// 拡張アイコンを押すとサイドパネルが開く
+function setup() {
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
   chrome.alarms.create("tick", { periodInMinutes: 1 });
-});
-chrome.runtime.onStartup.addListener(() => chrome.alarms.create("tick", { periodInMinutes: 1 }));
+  chrome.alarms.create("archive", { periodInMinutes: 60, delayInMinutes: 1 });
+}
+chrome.runtime.onInstalled.addListener(setup);
+chrome.runtime.onStartup.addListener(setup);
+
+// 終わった日をまとめ、14日より前の細かい記録を消し、まとめをConfluenceに送る
+let archiving = false;
+async function archive() {
+  if (archiving) return;
+  archiving = true;
+  try {
+    let s = await load();
+    T.housekeep(s, Date.now());
+    await save(s);
+    const ns = (await chrome.storage.local.get("settings")).settings;
+    const t = self.NippoTimerSync.target(ns, s.settings);
+    if (!t || !Object.keys(T.pendingByMonth(s)).length) return;
+    if (!(await chrome.permissions.contains({ origins: [new URL(t.base).origin + "/*"] }))) return;
+    const copy = JSON.parse(JSON.stringify(s));
+    const r = await self.NippoTimerSync.push(copy, t);
+    s = await load();                    // 送っている間の変更を消さない
+    T.markSent(s, r.dates || []);
+    s.lastPush = Date.now(); s.pushError = "";
+    T.housekeep(s, Date.now());
+    await save(s);
+  } catch (e) {
+    const s = await load();
+    s.pushError = e.message || String(e);
+    await save(s);
+  } finally { archiving = false; }
+}
 
 async function refresh(s) {
   s = s || await load();
@@ -62,7 +92,7 @@ chrome.notifications.onButtonClicked.addListener(async (id, idx) => {
   await save(s);
 });
 
-chrome.alarms.onAlarm.addListener(() => refresh());
+chrome.alarms.onAlarm.addListener((a) => a.name === "archive" ? archive() : refresh());
 chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch[KEY]) refresh(T.normalize(ch[KEY].newValue)); });
 
 // 離席：作業中にPCから離れていたら、戻ったときにサイドパネルで聞く
@@ -93,6 +123,7 @@ chrome.notifications.onClicked.addListener(async (id) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg && msg.type === "archive") { archive().then(() => reply(true)); return true; }
   if (msg && msg.type === "openPanel") {
     chrome.sidePanel.open({ windowId: msg.windowId }).then(() => reply(true), () => reply(false));
     return true;

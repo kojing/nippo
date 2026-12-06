@@ -172,3 +172,5 @@ label.inline { display: flex; gap: 6px; align-items: center; margin: 2px 0; colo
 .tm-head b { white-space: nowrap; }
 .sync-msg { position: absolute; right: 0; top: 100%; margin-top: 3px; z-index: 3; background: var(--bg); padding: 1px 6px; border-radius: 4px; }
 .sync-msg:empty { display: none; }
+.sub-title { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+#arcStatus { margin: 0; }

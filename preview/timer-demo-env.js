@@ -63,6 +63,9 @@
       if (box) { box.textContent = text; box.hidden = false; }
     },
     openApp: () => {},
+    target: async () => null,
+    pushNow: async () => { throw new Error("プレビューでは送れません"); },
+    openUrl: () => {},
     reset: () => { try { localStorage.removeItem(KEY); } catch (e) {} mem = null; location.reload(); }
   };
 })();

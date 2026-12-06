@@ -21,7 +21,7 @@
       version: 1,
       settings: {
         start: "09:30", end: "18:30", lunch: true, lunchStart: "12:00", lunchEnd: "13:00",
-        pomo: true, focusMin: 25, restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
+        pomo: true, focusMin: 25, reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
       },
       tasks: [{ id: "misc", name: "雑務", project: "", kind: "misc", pinned: true, last: 0 }],
       days: {},
@@ -36,6 +36,7 @@
     s.settings = Object.assign(d.settings, s.settings || {});
     s.tasks = Array.isArray(s.tasks) && s.tasks.length ? s.tasks : d.tasks;
     s.days = s.days || {};
+    s.archive = s.archive || {};
     return s;
   }
 
@@ -264,10 +265,59 @@
     return { added, changed, removed, incremental: !!incremental };
   }
 
+  // ---------- 記録の保管（ローカル14日・それより前はConfluenceへ） ----------
+  const KEEP_DAYS = 14;
+  function addDays(date, n) { const [y, m, d] = date.split("-").map(Number); return dateStr(new Date(y, m - 1, d + n).getTime()); }
+  const KIND = { work: "w", meeting: "m", misc: "x" };
+  // 1日分を小さくまとめる（Confluenceに送る形）
+  function compactDay(state, date) {
+    const d = state.days[date];
+    const sm = summary(state, date, atMin(date, 24 * 60 - 1));
+    const t = sm.totals;
+    return {
+      s: d.start, e: d.end,
+      t: { w: t.work, m: t.meeting, x: t.misc, a: t.away, g: t.gap },
+      i: sm.items.filter((x) => x.minutes >= 1).map((x) => [x.name, KIND[x.kind] || "w", x.project || "", Math.round(x.minutes)])
+    };
+  }
+  function hasData(d) { return d && (d.log.length || d.meetings.length); }
+  // 終わった日をまとめて archive に入れ、14日より前の細かい記録を消す（未送信のまとめは残す）
+  function housekeep(state, now) {
+    const today = dateStr(now);
+    const oldest = addDays(today, -(KEEP_DAYS - 1));
+    state.archive = state.archive || {};
+    for (const date of Object.keys(state.days)) {
+      const d = state.days[date];
+      if (date < today && hasData(d) && !findRunningIn(d)) {
+        const c = compactDay(state, date);
+        const h = JSON.stringify(c);
+        const a = state.archive[date];
+        if (!a || a.h !== h) state.archive[date] = { c, h, sent: a && a.sent === h ? h : "" };
+      }
+      if (date < oldest && !findRunningIn(d)) delete state.days[date];
+    }
+    for (const date of Object.keys(state.archive)) {
+      const a = state.archive[date];
+      if (date < oldest && a.sent === a.h) delete state.archive[date];
+    }
+  }
+  function findRunningIn(d) { return d.log.some((e) => e.b == null); }
+  // 未送信の日を月ごとに
+  function pendingByMonth(state) {
+    const out = {};
+    for (const date of Object.keys(state.archive || {})) {
+      const a = state.archive[date];
+      if (a.sent !== a.h) (out[date.slice(0, 7)] = out[date.slice(0, 7)] || {})[date] = a.c;
+    }
+    return out;
+  }
+  function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
+
   g.NippoTimer = {
     MIN, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     findEntry, updateEntry, deleteEntry, splitEntry, assignGap, applyEntryTask,
-    resolve, summary, nippoText, mergeMeetings
+    resolve, summary, nippoText, mergeMeetings,
+    KEEP_DAYS, addDays, compactDay, housekeep, pendingByMonth, markSent
   };
 })(globalThis);

@@ -17,6 +17,7 @@
   };
 
   let S = await env.load();
+  T.housekeep(S, env.now());
   let sheetCtx = null;
   const today = () => T.dateStr(env.now());
 
@@ -491,11 +492,34 @@
   };
 
   // ---------- 設定 ----------
-  $("hSettings").onclick = () => { $("settingsCard").hidden = !$("settingsCard").hidden; if (!$("settingsCard").hidden) $("settingsCard").scrollIntoView({ behavior: "smooth" }); };
-  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sFocus: "focusMin", sIdle: "idleMin", sRound: "roundMin", sWorkCats: "workCats" };
+  $("hSettings").onclick = () => { $("settingsCard").hidden = !$("settingsCard").hidden; render(); if (!$("settingsCard").hidden) $("settingsCard").scrollIntoView({ behavior: "smooth" }); };
+  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sFocus: "focusMin", sIdle: "idleMin", sRound: "roundMin", sWorkCats: "workCats", sReport: "reportPageId" };
   const CHK = { sPomo: "pomo", sLunch: "lunch", sAuto: "autoOutlook" };
+  async function renderArchive() {
+    const pend = Object.values(T.pendingByMonth(S)).reduce((n, m) => n + Object.keys(m).length, 0);
+    const local = Object.keys(S.days).length;
+    const t = await env.target(S);
+    $("arcStatus").textContent = "この端末に " + local + "日分（最大" + T.KEEP_DAYS + "日）・Confluenceに未送信 " + pend + "日" +
+      (S.lastPush ? "・前回の送信 " + T.dateLabel(T.dateStr(S.lastPush)) + " " + T.clock(S.lastPush) : "") +
+      (S.pushError ? "・前回のエラー：" + S.pushError : "") + (t ? "" : "・送り先が未設定（日報アシスタントのオプションでConfluenceを設定）");
+  }
+  $("arcPush").onclick = async () => {
+    const b = $("arcPush");
+    b.textContent = "送っています…";
+    try {
+      await env.pushNow(await env.target(S));
+      b.textContent = "送りました";
+    } catch (e) { b.textContent = "いま送る"; $("arcStatus").textContent = e.message; return; }
+    setTimeout(() => { b.textContent = "いま送る"; }, 1500);
+  };
+  $("openReport").onclick = async () => {
+    const t = await env.target(S);
+    if (t) env.openUrl(window.NippoTimerSync.pageUrl(t)); else $("arcStatus").textContent = "日報アシスタントのオプションでConfluenceのURLとページIDを設定してください";
+  };
+  $("openApp").onclick = () => env.openApp();
   function renderSettings() {
     if ($("settingsCard").hidden) return;
+    renderArchive();
     for (const id in SET) if (document.activeElement !== $(id)) $(id).value = S.settings[SET[id]] ?? "";
     for (const id in CHK) $(id).checked = !!S.settings[CHK[id]];
   }

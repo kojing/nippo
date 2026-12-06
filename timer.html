@@ -85,6 +85,14 @@
       <label class="inline"><input type="checkbox" id="sLunch"> 昼休みを毎日入れる</label>
       <label class="inline"><input type="checkbox" id="sAuto"> 最初に開いたときOutlookの会議を読む</label>
       <label>作業として扱う予定の区分（読点区切り）<input type="text" id="sWorkCats"></label>
+      <div class="card-title sub-title">記録の保管</div>
+      <p class="muted" id="arcStatus"></p>
+      <label>振り返りページのID（空なら日報アシスタントのConfluence設定と同じページ）<input type="text" id="sReport" inputmode="numeric"></label>
+      <div class="chips">
+        <button type="button" id="arcPush">いま送る</button>
+        <button type="button" id="openReport">振り返りを開く</button>
+        <button type="button" id="openApp">日報まとめを開く</button>
+      </div>
     </section>
   </div>
 
@@ -97,6 +105,7 @@
   <script src="sync.js"></script>
   <script src="env-chrome.js"></script>
   <script src="timer-core.js"></script>
+  <script src="timer-sync.js"></script>
   <script src="timer-env-chrome.js"></script>
   <script src="timer.js"></script>
 </body>

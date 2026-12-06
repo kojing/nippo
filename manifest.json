@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Outlook日報アシスタント",
+  "name": "業務カウントダウン・日報アシスタント",
   "version": "0.5.0",
   "description": "Outlookの予定から日報を作り、一日の業務時間をカウントダウンします",
   "permissions": [
@@ -26,8 +26,7 @@
     "http://*/*"
   ],
   "action": {
-    "default_popup": "popup.html",
-    "default_title": "日報アシスタント",
+    "default_title": "業務カウントダウン",
     "default_icon": {
       "16": "icon16.png",
       "48": "icon48.png"
