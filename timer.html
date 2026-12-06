@@ -57,10 +57,12 @@
     </section>
 
     <section class="tasks">
-      <div class="task-grid" id="taskGrid"></div>
-      <form id="addForm" class="add-row" hidden>
-        <input type="text" id="addName" placeholder="作業名を入れてEnter" autocomplete="off">
-      </form>
+      <div class="picker" id="picker">
+        <input type="text" id="pick" placeholder="作業を選ぶ・入力する" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pickList">
+        <button type="button" id="pickToggle" class="pick-toggle" aria-label="作業の候補を開く">▾</button>
+        <ul id="pickList" class="pick-list" role="listbox" hidden></ul>
+      </div>
+      <button type="button" id="breakBtn" class="break-btn">休憩</button>
     </section>
 
     <details class="logbox" id="logBox">
@@ -68,7 +70,6 @@
       <ul class="log" id="logList"></ul>
       <div class="log-foot">
         <button id="fOutlook" class="link">Outlookから会議を読む</button>
-        <button id="tEdit" class="link">作業ボタンを編集</button>
       </div>
     </details>
 

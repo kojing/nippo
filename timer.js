@@ -17,7 +17,6 @@
   };
 
   let S = await env.load();
-  let editingTasks = false;
   let sheetCtx = null;
   const today = () => T.dateStr(env.now());
 
@@ -68,38 +67,67 @@
     if (run && run.entry.kind === "break") return;
     mut((s) => T.start(s, { id: null, name: "休憩", kind: "break" }, env.now(), { resumeId: run && run.entry.taskId }));
   }
-  $("addForm").onsubmit = (e) => {
-    e.preventDefault();
-    const name = $("addName").value.trim();
-    if (!name) return;
-    $("addName").value = "";
-    $("addForm").hidden = true;
-    mut((s) => { const t = T.addTask(s, name); T.start(s, t, env.now()); });
-  };
-  $("tEdit").onclick = () => { editingTasks = !editingTasks; render(); };
-  function showAdd() { $("addForm").hidden = false; $("addName").focus(); }
+  // ---------- 作業のプルダウン（選ぶ・自由入力・候補を消す） ----------
+  const pick = $("pick"), list = $("pickList");
+  let hi = 0, armed = null;
+  function options() {
+    const q = pick.value.trim().toLowerCase();
+    const sm = T.summary(S, today(), env.now());
+    const spent = new Map(sm.items.map((x) => [x.name, x.minutes]));
+    const run = T.findRunning(S);
+    const opts = T.sortedTasks(S).filter((t) => !q || t.name.toLowerCase().includes(q))
+      .map((t) => ({ t, spent: spent.get(t.name) || 0, on: !!(run && run.entry.taskId === t.id) }));
+    if (q && !S.tasks.some((t) => t.name.toLowerCase() === q)) opts.push({ create: pick.value.trim() });
+    return opts;
+  }
+  function openList() {
+    const opts = options();
+    hi = Math.min(hi, Math.max(0, opts.length - 1));
+    list.replaceChildren(...(opts.length ? opts.map((o, i) => {
+      const down = (e) => { e.preventDefault(); choose(o); };
+      if (o.create) return el("li", { class: "opt create" + (i === hi ? " hi" : ""), role: "option", onmousedown: down }, [el("span", { class: "nm", text: "「" + o.create + "」を始める" })]);
+      const isArmed = armed === o.t.id;
+      return el("li", { class: "opt" + (i === hi ? " hi" : "") + (o.on ? " on" : "") + (o.t.kind === "misc" ? " misc" : ""), role: "option", onmousedown: down }, [
+        el("span", { class: "nm", text: o.t.name }),
+        el("span", { class: "sp", text: o.on ? "計測中" : (o.spent ? T.dur(o.spent) : "") }),
+        el("button", { type: "button", class: "del" + (isArmed ? " armed" : ""), text: isArmed ? "消す" : "×", "aria-label": "候補から消す",
+          onmousedown: (e) => { e.preventDefault(); e.stopPropagation(); removeTask(o.t.id); } })
+      ]);
+    }) : [el("li", { class: "opt empty", text: "作業名を入れてEnterで始めます" })]));
+    list.hidden = false;
+    pick.setAttribute("aria-expanded", "true");
+  }
+  function closeList() { list.hidden = true; armed = null; pick.setAttribute("aria-expanded", "false"); }
+  function choose(o) {
+    if (o.create) mut((s) => T.start(s, T.addTask(s, o.create), env.now()));
+    else if (!o.on) startTask(o.t);
+    pick.value = ""; hi = 0; closeList(); pick.blur();
+  }
+  // ×を押すと「消す」に変わり、もう一度押すと候補から消す（ログは残る）
+  function removeTask(id) {
+    if (armed !== id) { armed = id; openList(); return; }
+    armed = null;
+    mut((s) => { s.tasks = s.tasks.filter((x) => x.id !== id); });
+    openList();
+  }
+  pick.addEventListener("focus", () => { hi = 0; openList(); });
+  pick.addEventListener("input", () => { hi = 0; armed = null; openList(); });
+  pick.addEventListener("blur", () => setTimeout(closeList, 120));
+  pick.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    const opts = options();
+    if (e.key === "ArrowDown") { e.preventDefault(); hi = Math.min(opts.length - 1, hi + 1); openList(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); hi = Math.max(0, hi - 1); openList(); }
+    else if (e.key === "Enter") { e.preventDefault(); const o = opts[hi]; if (o) choose(o); }
+    else if (e.key === "Escape") { closeList(); pick.blur(); }
+  });
+  $("pickToggle").onmousedown = (e) => { e.preventDefault(); if (list.hidden) pick.focus(); else { closeList(); pick.blur(); } };
+  $("breakBtn").onclick = startBreak;
 
   function renderTasks() {
     const run = T.findRunning(S);
-    const grid = $("taskGrid");
-    grid.classList.toggle("editing", editingTasks);
-    $("tEdit").textContent = editingTasks ? "編集をおわる" : "作業ボタンを編集";
-    const sm = T.summary(S, today(), env.now());
-    const spent = new Map(sm.items.map((x) => [x.name, x.minutes]));
-    const btns = T.sortedTasks(S).slice(0, editingTasks ? 99 : 8).map((t) => {
-      const on = run && run.entry.taskId === t.id;
-      const m = spent.get(t.name);
-      return el("button", {
-        class: "task-btn" + (on ? " on" : "") + (t.kind === "misc" ? " misc" : ""),
-        onclick: () => editingTasks ? openTaskSheet(t.id) : (on ? null : startTask(t))
-      }, [el("b", { text: t.name }), m ? el("small", { text: T.dur(m) }) : null]);
-    });
-    if (!editingTasks) {
-      const onBreak = run && run.entry.kind === "break";
-      btns.push(el("button", { class: "task-btn sub" + (onBreak ? " on" : ""), onclick: startBreak }, [el("b", { text: "休憩" })]));
-      btns.push(el("button", { class: "task-btn sub", onclick: showAdd, "aria-label": "作業を追加" }, [el("b", { text: "＋" })]));
-    }
-    grid.replaceChildren(...btns);
+    $("breakBtn").classList.toggle("on", !!(run && run.entry.kind === "break"));
+    if (!list.hidden) openList();
   }
 
   // ---------- 画面全体 ----------
