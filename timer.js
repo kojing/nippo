@@ -149,6 +149,7 @@
     $("tlStats").textContent = "実働 " + T.dur(sm.worked) + (t.gap ? "・未入力 " + T.dur(t.gap) : "") + (t.misc ? "・雑務 " + T.dur(t.misc) : "") + (t.away ? "・離席 " + T.dur(t.away) : "");
     $("logBox").classList.toggle("has-gap", t.gap >= (+S.settings.gapMin || 0) && t.gap > 0);
     renderSettings();
+    renderSyncTitle();
   }
 
   function renderNow() {
@@ -437,23 +438,46 @@
   }
 
   // ---------- Outlook・日報 ----------
+  // まだ読んでいない日は全部、読んだ日は「いま」以降の予定だけを同期する
+  let msgTimer = 0;
+  function syncMsg(text) {
+    $("syncMsg").textContent = text;
+    clearTimeout(msgTimer);
+    msgTimer = setTimeout(() => { $("syncMsg").textContent = ""; }, 4000);
+  }
   async function readOutlook() {
     const btn = $("fOutlook");
-    btn.disabled = true; btn.textContent = "読み込み中…";
+    if (btn.classList.contains("busy")) return;
+    btn.classList.add("busy");
     try {
       const date = today();
       const evs = await env.fetchEvents(date);
       const workCats = String(S.settings.workCats || "").split(/[、,\s]+/).filter(Boolean);
+      const first = !T.day(S, date).fetchedAt;
+      const from = first ? null : Math.floor(T.minOfDay(env.now()));
+      let r;
       await mut((s) => {
         const meets = evs.filter((e) => !workCats.includes(e.category));
-        evs.filter((e) => workCats.includes(e.category) && !e.allDay).forEach((e) => T.addTask(s, e.title, e.project));
-        T.mergeMeetings(s, date, meets);
+        evs.filter((e) => workCats.includes(e.category) && !e.allDay && (from == null || T.toMin(e.start) >= from)).forEach((e) => T.addTask(s, e.title, e.project));
+        r = T.mergeMeetings(s, date, meets, from);
       });
-      btn.textContent = "Outlookから会議を読む";
+      if (!r.incremental) syncMsg("予定を " + T.day(S, date).meetings.length + "件 読みました");
+      else {
+        const parts = [r.added && "追加 " + r.added, r.changed && "変更 " + r.changed, r.removed && "削除 " + r.removed].filter(Boolean);
+        syncMsg(parts.length ? T.fromMin(from) + " 以降：" + parts.join("・") : "変更はありません");
+      }
     } catch (e) {
-      btn.textContent = e.code === "OUTLOOK_LOGIN" ? "Outlookにログインして再読込" : "読めませんでした・再読込";
+      syncMsg(e.code === "OUTLOOK_LOGIN" ? "Outlookにログインしてください" : "読めませんでした");
       console.warn(e);
-    } finally { btn.disabled = false; }
+    } finally {
+      btn.classList.remove("busy");
+      renderSyncTitle();
+    }
+  }
+  function renderSyncTitle() {
+    const d = T.day(S, today());
+    $("fOutlook").title = d.fetchedAt ? "Outlookと同期（前回 " + T.clock(d.fetchedAt) + "・いま以降の予定を更新）" : "Outlookから今日の予定を読み込む";
+    $("fOutlook").classList.toggle("fresh", !d.fetchedAt);
   }
   function autoOutlook() {
     const d = T.day(S, today());

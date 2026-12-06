@@ -161,3 +161,14 @@ label.inline { display: flex; gap: 6px; align-items: center; margin: 2px 0; colo
 .stepper { display: flex; align-items: center; gap: 4px; }
 .stepper button { min-width: 40px; padding: 6px; }
 .stepper input[type=time], .step-row input[type=time] { width: 100px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+
+.sync-msg { font-size: 11px; white-space: nowrap; }
+.icon.sync { font-size: 16px; }
+.icon.sync.fresh { color: var(--accent); border-color: var(--accent); }
+.icon.sync.busy { pointer-events: none; color: var(--muted); }
+.icon.sync.busy { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.tm-head { position: relative; }
+.tm-head b { white-space: nowrap; }
+.sync-msg { position: absolute; right: 0; top: 100%; margin-top: 3px; z-index: 3; background: var(--bg); padding: 1px 6px; border-radius: 4px; }
+.sync-msg:empty { display: none; }

@@ -28,18 +28,21 @@
       { id: T.uid(), kind: "work", taskId: a.id, name: a.name, project: a.project, a: at(st + 232), b: null }
     );
     a.last = Date.now();
-    T.mergeMeetings(s, date, events(st));
+    T.mergeMeetings(s, date, events(st).filter((e) => e.category !== "制作"));
     s.pomo = { phase: "focus", end: Date.now() + 9 * T.MIN, taskId: a.id };
     return s;
   }
-  function events(st) {
-    const n = nowMin();
-    return [
+  // updated=true のときは「Outlook側で予定が変わった」想定（会議が1つ増え、1on1が延びる）
+  function events(st, updated) {
+    const n = st + 280;
+    const list = [
       { title: "朝会", start: T.fromMin(st + 30), end: T.fromMin(st + 45), category: "会議", project: "" },
       { title: "UI定例", start: T.fromMin(clampDay(n + 48)), end: T.fromMin(clampDay(n + 108)), category: "会議", project: "専任プロジェクト" },
       { title: "ガイドライン作成", start: T.fromMin(clampDay(n + 120)), end: T.fromMin(clampDay(n + 150)), category: "制作", project: "非開発業務" },
-      { title: "1on1", start: T.fromMin(clampDay(n + 170)), end: T.fromMin(clampDay(n + 200)), category: "会議", project: "" }
+      { title: "1on1", start: T.fromMin(clampDay(n + 170)), end: T.fromMin(clampDay(n + (updated ? 215 : 200))), category: "会議", project: "" }
     ];
+    if (updated) list.push({ title: "急ぎの確認", start: T.fromMin(clampDay(n + 20)), end: T.fromMin(clampDay(n + 35)), category: "会議", project: "" });
+    return list;
   }
 
   window.TimerEnv = {
@@ -52,7 +55,7 @@
       await new Promise((r) => setTimeout(r, 600));
       const d = (read() || {}).days || {};
       const st = d[date] ? T.toMin(d[date].start) : nowMin() - 280;
-      return events(st);
+      return events(st, true);
     },
     copy: async (text) => {
       try { await navigator.clipboard.writeText(text); } catch (e) {}

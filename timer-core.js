@@ -233,17 +233,35 @@
   }
 
   // 会議（日報アシスタントの buildEvents の結果）を取り込む。手で付けた欠席・時刻の修正は残す
-  function mergeMeetings(state, date, events) {
+  // fromMin を渡すと、その時刻より前に始まる会議はそのままにして、それ以降だけを同期する
+  function mergeMeetings(state, date, events, fromMin) {
     const d = day(state, date);
-    const old = new Map(d.meetings.map((m) => [m.title + "|" + m.origStart, m]));
-    d.meetings = events.filter((e) => !e.canceled && !e.allDay && e.start && e.end).map((e) => {
-      const prev = old.get(e.title + "|" + e.start);
-      return Object.assign({
-        id: uid(), title: e.title, start: e.start, end: e.end, origStart: e.start, isBreak: !!e.isBreak,
+    const key = (title, start) => title + "|" + start;
+    const valid = events.filter((e) => !e.canceled && !e.allDay && e.start && e.end);
+    const incremental = fromMin != null && d.fetchedAt;
+    const kept = incremental ? d.meetings.filter((m) => toMin(m.start) < fromMin) : [];
+    const keptKeys = new Set(kept.map((m) => key(m.title, m.origStart)));
+    const oldFuture = incremental ? d.meetings.filter((m) => toMin(m.start) >= fromMin) : d.meetings;
+    const old = new Map(d.meetings.map((m) => [key(m.title, m.origStart), m]));
+    const incoming = valid.filter((e) => (!incremental || toMin(e.start) >= fromMin) && !keptKeys.has(key(e.title, e.start)));
+    const used = new Set();
+    let added = 0, changed = 0;
+    const next = incoming.map((e) => {
+      const prev = old.get(key(e.title, e.start));
+      const m = {
+        id: uid(), title: e.title, start: e.start, end: e.end, origStart: e.start, origEnd: e.end, isBreak: !!e.isBreak,
         project: e.project || "", category: e.category || "", skip: false
-      }, prev ? { id: prev.id, start: prev.start, end: prev.end, skip: prev.skip } : {});
+      };
+      if (!prev) { added++; return m; }
+      used.add(prev);
+      const editedS = prev.start !== prev.origStart, editedE = prev.origEnd ? prev.end !== prev.origEnd : false;
+      if (prev.origEnd && prev.origEnd !== e.end) changed++;
+      return Object.assign(m, { id: prev.id, skip: prev.skip, start: editedS ? prev.start : e.start, end: editedE ? prev.end : e.end });
     });
+    const removed = oldFuture.filter((m) => !used.has(m)).length;
+    d.meetings = kept.concat(next).sort((a, b) => toMin(a.start) - toMin(b.start));
     d.fetchedAt = Date.now();
+    return { added, changed, removed, incremental: !!incremental };
   }
 
   g.NippoTimer = {
