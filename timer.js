@@ -529,7 +529,7 @@
 
   // ---------- 設定 ----------
   $("hSettings").onclick = () => { $("settingsCard").hidden = !$("settingsCard").hidden; render(); if (!$("settingsCard").hidden) $("settingsCard").scrollIntoView({ behavior: "smooth" }); };
-  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sIdle: "idleMin", sRound: "roundMin", sLogRound: "logRoundMin", sWorkCats: "workCats", sTypes: "workTypes", sReport: "reportPageId" };
+  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sIdle: "idleMin", sRound: "roundMin", sLogRound: "logRoundMin", sWorkCats: "workCats", sTypes: "workTypes", sReport: "reportPageId", sView: "viewPageId" };
   const CHK = { sLunch: "lunch", sAuto: "autoOutlook" };
   async function renderArchive() {
     const pend = Object.values(T.pendingByMonth(S)).reduce((n, m) => n + Object.keys(m).length, 0);
@@ -550,7 +550,7 @@
   };
   $("openReport").onclick = async () => {
     const t = await env.target(S);
-    if (t) env.openUrl(window.NippoTimerSync.pageUrl(t)); else $("arcStatus").textContent = "日報アシスタントのオプションでConfluenceのURLとページIDを設定してください";
+    if (t) env.openUrl(window.NippoTimerSync.pageUrl(S.settings.viewPageId ? Object.assign({}, t, { pageId: S.settings.viewPageId }) : t)); else $("arcStatus").textContent = "日報アシスタントのオプションでConfluenceのURLとページIDを設定してください";
   };
   $("openApp").onclick = () => env.openApp();
   function renderSettings() {

@@ -27,7 +27,7 @@
       version: 1,
       settings: {
         start: "09:30", end: "18:30", lunch: true, lunchStart: "12:00", lunchEnd: "13:00",
-        pomo: false, focusMin: 25, logRoundMin: 5, workTypes: "プロジェクト業務、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
+        pomo: false, focusMin: 25, logRoundMin: 5, viewPageId: "", workTypes: "プロジェクト業務、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
       },
       tasks: [],
       days: {},
