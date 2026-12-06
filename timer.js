@@ -65,22 +65,31 @@
   $("nStop").onclick = () => mut((s) => T.stop(s, env.now()));
   // ---------- 作業のプルダウン（選ぶ・自由入力・候補を消す） ----------
   const pick = $("pick"), list = $("pickList");
-  let hi = 0, armed = null;
+  let hi = 0, armed = null, pickKind = "";   // pickKind：プルダウン上部で選んだ区分（空ならすべて）
   function options() {
     const q = pick.value.trim().toLowerCase();
     const sm = T.summary(S, today(), env.now());
     const spent = new Map(sm.items.map((x) => [x.name, x.minutes]));
     const run = T.findRunning(S);
-    const opts = T.sortedTasks(S).filter((t) => !q || t.name.toLowerCase().includes(q))
+    const opts = T.sortedTasks(S).filter((t) => (!q || t.name.toLowerCase().includes(q)) && (!pickKind || t.kind === pickKind))
       .map((t) => ({ t, spent: spent.get(t.name) || 0, on: !!(run && run.entry.taskId === t.id) }));
-    if (q && !S.tasks.some((t) => t.name.toLowerCase() === q)) opts.push({ create: pick.value.trim() });
+    if (q && !S.tasks.some((t) => t.name.toLowerCase() === q && (!pickKind || t.kind === pickKind))) opts.unshift({ create: pick.value.trim(), kind: pickKind });
+    else if (!q && pickKind) opts.unshift({ create: T.KIND_LABEL[pickKind], kind: pickKind, bare: true });
     return opts;
   }
   function openList() {
     const opts = options();
     hi = Math.min(hi, Math.max(0, opts.length - 1));
-    list.replaceChildren(...(opts.length ? opts.map((o, i) => {
+    const tabs = el("li", { class: "kind-tabs", role: "presentation" }, T.KINDS.map((k) => el("button", {
+      type: "button", class: "kd k-" + k.k + (pickKind === k.k ? " on" : ""), text: k.name, "aria-pressed": String(pickKind === k.k),
+      onmousedown: (e) => { e.preventDefault(); pickKind = pickKind === k.k ? "" : k.k; hi = 0; openList(); }
+    })));
+    list.replaceChildren(tabs, ...(opts.length ? opts.map((o, i) => {
       const down = (e) => { e.preventDefault(); choose(o); };
+      if (o.create && o.kind) return el("li", { class: "opt create one" + (i === hi ? " hi" : ""), role: "option", onmousedown: down }, [
+        el("span", { class: "tag k-" + o.kind, text: T.KIND_LABEL[o.kind] }),
+        el("span", { class: "nm", text: o.bare ? "名前なしで始める（あとで付けられます）" : "「" + o.create + "」を始める" })
+      ]);
       if (o.create) return el("li", { class: "opt create" + (i === hi ? " hi" : ""), role: "option", onmousedown: down }, [
         el("span", { class: "nm", text: "「" + o.create + "」" }),
         el("span", { class: "kinds" }, T.KINDS.map((k) => el("button", { type: "button", class: "kd k-" + k.k, text: k.name,
@@ -94,11 +103,11 @@
         el("button", { type: "button", class: "del" + (isArmed ? " armed" : ""), text: isArmed ? "消す" : "×", "aria-label": "候補から消す",
           onmousedown: (e) => { e.preventDefault(); e.stopPropagation(); removeTask(o.t.id); } })
       ]);
-    }) : [el("li", { class: "opt empty", text: "作業名を入れてEnterで始めます" })]));
+    }) : [el("li", { class: "opt empty", text: "名前を入れて、区分を押すかEnterで始めます" })]));
     list.hidden = false;
     pick.setAttribute("aria-expanded", "true");
   }
-  function closeList() { list.hidden = true; armed = null; pick.setAttribute("aria-expanded", "false"); }
+  function closeList() { list.hidden = true; armed = null; pickKind = ""; pick.setAttribute("aria-expanded", "false"); }
   function choose(o) {
     if (o.create) mut((s) => T.start(s, T.addTask(s, o.create, "", o.kind || "work"), env.now()));
     else if (!o.on) startTask(o.t);
@@ -111,7 +120,7 @@
     mut((s) => { s.tasks = s.tasks.filter((x) => x.id !== id); });
     openList();
   }
-  pick.addEventListener("focus", () => { hi = 0; openList(); });
+  pick.addEventListener("focus", () => { hi = 0; pickKind = ""; openList(); });
   pick.addEventListener("input", () => { hi = 0; armed = null; openList(); });
   pick.addEventListener("blur", () => setTimeout(closeList, 120));
   pick.addEventListener("keydown", (e) => {
@@ -121,6 +130,11 @@
     else if (e.key === "ArrowUp") { e.preventDefault(); hi = Math.max(0, hi - 1); openList(); }
     else if (e.key === "Enter") { e.preventDefault(); const o = opts[hi]; if (o) choose(o); }
     else if (e.key === "Escape") { closeList(); pick.blur(); }
+    else if (e.key === "Tab") {   // Tabで区分を切り替える（すべて→作業→検討→相談→会議）
+      e.preventDefault();
+      const ks = [""].concat(T.KINDS.map((k) => k.k));
+      pickKind = ks[(ks.indexOf(pickKind) + (e.shiftKey ? ks.length - 1 : 1)) % ks.length]; hi = 0; openList();
+    }
   });
   $("pickToggle").onmousedown = (e) => { e.preventDefault(); if (list.hidden) pick.focus(); else { closeList(); pick.blur(); } };
 
