@@ -431,6 +431,7 @@
       kids.push(el("h3", { text: m.title }),
         el("div", { class: "muted", text: "Outlookの予定" + (m.category ? "・" + m.category : "") }),
         typeChips(T.typeOf(S, m.project), (t) => mut((s) => T.setMeetingType(s, date, m.id, t))),
+        el("div", { class: "muted", text: "同じ会議（定例の別の回も）は次から同じ種類になります" }),
         el("div", { class: "times" }, [timeInput(m.start, (v) => upd({ start: v })), el("span", { text: "〜" }), timeInput(m.end, (v) => upd({ end: v }))]),
         el("label", { class: "inline" }, [(() => { const cb = el("input", { type: "checkbox" }); cb.checked = !!m.skip; cb.onchange = () => upd({ skip: cb.checked }); return cb; })(), "出なかった（残り時間から引かない）"]),
         el("div", { class: "row-end" }, [
@@ -547,6 +548,19 @@
   $("openApp").onclick = () => env.openApp();
   function renderSettings() {
     if ($("settingsCard").hidden) return;
+    // 種類ごとの「自動で入れる文字」（会議の件名・作業名に含まれていたらその種類にする）
+    const box = $("typeKw");
+    const types = T.workTypes(S);
+    if (box.dataset.types !== types.join("|")) {
+      box.dataset.types = types.join("|");
+      box.replaceChildren(...types.map((t) => {
+        const i = el("input", { type: "text", placeholder: "例：定例、バトル" });
+        i.dataset.type = t;
+        i.onchange = () => mut((s) => { s.settings.typeKeywords = Object.assign({}, s.settings.typeKeywords, { [t]: i.value.trim() }); });
+        return el("label", {}, [T.shortType(t) + " に自動で入れる文字（読点区切り）", i]);
+      }));
+    }
+    box.querySelectorAll("input").forEach((i) => { if (document.activeElement !== i) i.value = (S.settings.typeKeywords || {})[i.dataset.type] || ""; });
     renderArchive();
     for (const id in SET) if (document.activeElement !== $(id)) $(id).value = S.settings[SET[id]] ?? "";
     for (const id in CHK) $(id).checked = !!S.settings[CHK[id]];

@@ -112,7 +112,7 @@
     if (!name) return null;
     const hit = state.tasks.find((t) => t.name === name);
     if (hit) return hit;
-    const t = { id: uid(), name, project: project || defaultType(state), kind: kindOf(kind), pinned: false, last: Date.now() };
+    const t = { id: uid(), name, project: project || typeByKeyword(state, name) || defaultType(state), kind: kindOf(kind), pinned: false, last: Date.now() };
     state.tasks.push(t);
     return t;
   }
@@ -188,6 +188,35 @@
   function workTypes(state) { return String(state.settings.workTypes || "").split(/[、,\n]+/).map((x) => x.trim()).filter(Boolean); }
   function defaultType(state) { return workTypes(state)[0] || ""; }
   function typeOf(state, p) { const ts = workTypes(state); return ts.includes(p) ? p : defaultType(state); }
+  // 定例など回ごとに番号や日付が付く会議も同じものとして覚えるための名前
+  function meetingKey(title) {
+    return String(title || "")
+      .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+      .replace(/第\s*\d+\s*回/g, "")
+      .replace(/\d+\s*月\s*\d+\s*日?/g, "")
+      .replace(/(vol|no|#)\.?\s*\d+/gi, "")
+      .replace(/\d{1,4}\s*[\/\-.年]\s*\d{1,2}(\s*[\/\-.月]\s*\d{1,2}\s*日?)?/g, "")
+      .replace(/\d+/g, "")
+      .replace(/[\s　【】\[\]（）()「」『』<>＜＞・:：\-_~〜]+/g, "")
+      .toLowerCase() || String(title || "");
+  }
+  // 特定の文字が入っていたら自動で振り分ける（設定の「自動で入れる文字」）
+  function typeByKeyword(state, title) {
+    const kw = state.settings.typeKeywords || {};
+    const t = String(title || "").toLowerCase();
+    for (const type of workTypes(state)) {
+      const words = String(kw[type] || "").split(/[、,\n]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+      if (words.some((w) => t.includes(w))) return type;
+    }
+    return "";
+  }
+  // 会議の種類：覚えたもの ＞ 特定の文字 ＞ 既定
+  function guessMeetingType(state, title) {
+    const mem = state.meetingTypes || {};
+    const ts = workTypes(state);
+    const v = mem[meetingKey(title)] || mem[title];
+    return ts.includes(v) ? v : (typeByKeyword(state, title) || defaultType(state));
+  }
   function shortType(t) { const m = /[（(]([^）)]+)[）)]/.exec(t || ""); return m ? m[1] : t; }
   function setEntryType(state, id, type) {
     const f = findEntry(state, id);
@@ -201,7 +230,10 @@
     if (!m) return;
     m.project = type;
     state.meetingTypes = state.meetingTypes || {};
-    state.meetingTypes[m.title] = type;
+    if (meetingKey(m.title) !== m.title) delete state.meetingTypes[m.title];
+    state.meetingTypes[meetingKey(m.title)] = type;
+    // 同じ日の同じ会議（定例の別の回など）もそろえる
+    day(state, date).meetings.forEach((x) => { if (meetingKey(x.title) === meetingKey(m.title)) x.project = type; });
   }
   // 日報サイトに貼る文章（種類ごと）。会議だけ時間を付ける
   function nippoReport(state, date, type, now) {
@@ -325,13 +357,13 @@
       const prev = old.get(key(e.title, e.start));
       const m = {
         id: uid(), title: e.title, start: e.start, end: e.end, origStart: e.start, origEnd: e.end, isBreak: !!e.isBreak,
-        project: (state.meetingTypes || {})[e.title] || defaultType(state), category: e.category || "", skip: false
+        project: guessMeetingType(state, e.title), category: e.category || "", skip: false
       };
       if (!prev) { added++; return m; }
       used.add(prev);
       const editedS = prev.start !== prev.origStart, editedE = prev.origEnd ? prev.end !== prev.origEnd : false;
       if (prev.origEnd && prev.origEnd !== e.end) changed++;
-      return Object.assign(m, { id: prev.id, skip: prev.skip, project: prev.project || m.project, start: editedS ? prev.start : e.start, end: editedE ? prev.end : e.end });
+      return Object.assign(m, { id: prev.id, skip: prev.skip, project: m.project, start: editedS ? prev.start : e.start, end: editedE ? prev.end : e.end });
     });
     const removed = oldFuture.filter((m) => !used.has(m)).length;
     d.meetings = kept.concat(next).sort((a, b) => toMin(a.start) - toMin(b.start));
@@ -390,7 +422,7 @@
   g.NippoTimer = {
     MIN, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
-    workTypes, defaultType, typeOf, shortType, setEntryType, setMeetingType, nippoReport,
+    workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,
     resolve, summary, nippoText, mergeMeetings,
     KEEP_DAYS, addDays, compactDay, housekeep, pendingByMonth, markSent
