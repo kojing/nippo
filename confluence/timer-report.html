@@ -11,12 +11,22 @@
 
   var CATS = [
     { k: "w", name: "作業", color: "#3aa585" },
+    { k: "k", name: "検討", color: "#378add" },
     { k: "m", name: "会議", color: "#7f77dd" },
-    { k: "x", name: "雑務", color: "#d9a23b" },
+    { k: "s", name: "相談", color: "#d9a23b" },
     { k: "a", name: "離席", color: "#d8775a" },
     { k: "g", name: "未入力", color: "#e24b4a" }
   ];
-  var KIND_NAME = { w: "作業", m: "会議", x: "雑務" };
+  var KIND_NAME = { w: "作業", k: "検討", m: "会議", s: "相談" };
+  // 古いまとめの「雑務」(x) は作業として数える
+  function norm(day) {
+    if (!day || day._n) return day;
+    var t = day.t || {};
+    if (t.x) { t.w = (t.w || 0) + t.x; delete t.x; }
+    (day.i || []).forEach(function (it) { if (it[1] === "x") it[1] = "w"; });
+    day._n = 1;
+    return day;
+  }
   var WD = ["日", "月", "火", "水", "木", "金", "土"];
 
   root.innerHTML = '<style>' +
@@ -108,7 +118,7 @@
   function h(min) { return (Math.round(min / 6) / 10).toFixed(1); }
   function hm(min) { min = Math.round(min); return Math.floor(min / 60) + ":" + pad(min % 60); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function sumT(t) { return (t.w || 0) + (t.m || 0) + (t.x || 0); }
+  function sumT(t) { return (t.w || 0) + (t.k || 0) + (t.m || 0) + (t.s || 0); }
   function mondayOf(date) { var p = date.split("-").map(Number); var d = new Date(p[0], p[1] - 1, p[2]); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
 
   // ---------- 画面 ----------
@@ -126,9 +136,9 @@
     if (!u) { app.innerHTML = head + '<p class="muted">まだデータがありません。業務カウントダウンで記録した日が、翌日以降にこのページへ送られます。</p>'; bind(); return; }
 
     var dates = [].concat.apply([], months.map(daysIn));
-    var rows = dates.map(function (d) { return { d: d, v: u.days[d] }; });
+    var rows = dates.map(function (d) { return { d: d, v: norm(u.days[d]) }; });
     var withData = rows.filter(function (r) { return r.v; });
-    var tot = { w: 0, m: 0, x: 0, a: 0, g: 0 };
+    var tot = { w: 0, k: 0, m: 0, s: 0, a: 0, g: 0 };
     withData.forEach(function (r) { CATS.forEach(function (c) { tot[c.k] += (r.v.t[c.k] || 0); }); });
     var worked = sumT(tot);
     var all = worked + tot.a + tot.g;
@@ -138,7 +148,7 @@
       kpi("1日平均", withData.length ? hm(worked / withData.length) : "―", "") +
       kpi("会議の割合", all ? Math.round(100 * tot.m / all) + "%" : "―", h(tot.m) + "h") +
       kpi("未入力", h(tot.g) + "h", all ? Math.round(100 * tot.g / all) + "%" : "") +
-      kpi("雑務・離席", h(tot.x + tot.a) + "h", "") + "</div>";
+      kpi("検討・相談", h(tot.k + tot.s) + "h", worked ? Math.round(100 * (tot.k + tot.s) / worked) + "%" : "") + "</div>";
 
     // 棒グラフ：月は日ごと、3か月は週ごと
     var buckets = [];
@@ -148,7 +158,7 @@
       rows.forEach(function (r) {
         var k = mondayOf(r.d);
         var b = map[k] = map[k] || { label: (+k.slice(5, 7)) + "/" + (+k.slice(8)), title: (+k.slice(5, 7)) + "/" + (+k.slice(8)) + " の週", t: null, n: 0 };
-        if (r.v) { b.t = b.t || { w: 0, m: 0, x: 0, a: 0, g: 0 }; CATS.forEach(function (c) { b.t[c.k] += r.v.t[c.k] || 0; }); b.n++; }
+        if (r.v) { b.t = b.t || { w: 0, k: 0, m: 0, s: 0, a: 0, g: 0 }; CATS.forEach(function (c) { b.t[c.k] += r.v.t[c.k] || 0; }); b.n++; }
       });
       buckets = Object.keys(map).sort().map(function (k) { return map[k]; });
     }
@@ -190,7 +200,7 @@
           (months.length > 1 ? months.map(function (m) { return '<td class="n">' + h(p.mo[m] || 0) + "</td>"; }).join("") : "") +
           '<td class="n"><b>' + h(p.min) + 'h</b></td><td class="n">' + Math.round(share) + "%</td></tr>";
       }).join("") + "</table></div>";
-    var catColor = { w: "#3aa585", m: "#7f77dd", x: "#d9a23b" };
+    var catColor = { w: "#3aa585", k: "#378add", m: "#7f77dd", s: "#d9a23b" };
     var maxItem = itemList.length ? itemList[0].min : 1;
     var itemTable = '<div class="card"><h3>作業・会議（上位20）</h3><table><tr><th>名前</th>' + moCols + "<th>合計</th><th>日数</th></tr>" +
       itemList.map(function (o) {

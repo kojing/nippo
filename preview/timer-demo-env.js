@@ -19,12 +19,14 @@
     Object.assign(d, { start: T.fromMin(st), end: T.fromMin(clampDay(st + 540)), confirmed: true, lunch: { start: T.fromMin(st + 150), end: T.fromMin(st + 210) } });
     const a = T.addTask(s, "UIアイコン差し替え", "専任プロジェクト");
     const b = T.addTask(s, "仕様書レビュー", "専任プロジェクト");
-    T.addTask(s, "フォント調整", "基礎研究業務");
+    T.addTask(s, "フォント調整", "基礎研究業務", "think");
+    const c = T.addTask(s, "画面遷移の相談", "専任プロジェクト", "talk");
+    T.addTask(s, "UI談義", "", "think");
     const at = (m) => T.atMin(date, m);
     d.log.push(
       { id: T.uid(), kind: "work", taskId: a.id, name: a.name, project: a.project, a: at(st + 5), b: at(st + 30) },
       { id: T.uid(), kind: "work", taskId: b.id, name: b.name, project: b.project, a: at(st + 45), b: at(st + 118) },
-      { id: T.uid(), kind: "misc", taskId: "misc", name: "雑務", project: "", a: at(st + 118), b: at(st + 140) },
+      { id: T.uid(), kind: "talk", taskId: c.id, name: c.name, project: c.project, a: at(st + 118), b: at(st + 140) },
       { id: T.uid(), kind: "work", taskId: a.id, name: a.name, project: a.project, a: at(st + 232), b: null }
     );
     a.last = Date.now();

@@ -5,9 +5,9 @@
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   const pad = (n) => String(n).padStart(2, "0");
   const TASKS = [
-    ["UIアイコン差し替え", "w", "専任プロジェクト", 90], ["仕様書レビュー", "w", "専任プロジェクト", 70],
-    ["画面レイアウト調整", "w", "専任プロジェクト", 80], ["フォント調整", "w", "基礎研究業務", 45],
-    ["ガイドライン作成", "w", "非開発業務", 40], ["採用ポートフォリオ確認", "w", "非開発業務", 25]
+    ["UIアイコン差し替え", "w", "専任プロジェクト", 90], ["画面レイアウト調整", "w", "専任プロジェクト", 80],
+    ["仕様書レビュー", "k", "専任プロジェクト", 60], ["フォント調整", "k", "基礎研究業務", 45],
+    ["UI談義", "k", "", 30], ["ガイドライン作成", "w", "非開発業務", 40]
   ];
   const MEETS = [["朝会", "m", "", 15, 1], ["UI定例", "m", "専任プロジェクト", 60, 0.4], ["1on1", "m", "", 30, 0.2], ["企画すり合わせ", "m", "専任プロジェクト", 60, 0.3], ["部会", "m", "非開発業務", 60, 0.1]];
   function dayData(i) {
@@ -15,16 +15,17 @@
     let worked = 0;
     MEETS.forEach((m) => { if (rnd() < m[4]) { items.push([m[0], m[1], m[2], m[3]]); worked += m[3]; } });
     const target = 450 + Math.round(rnd() * 90);
-    const misc = 15 + Math.round(rnd() * 40);
-    items.push(["雑務", "x", "", misc]); worked += misc;
-    const pool = TASKS.filter(() => rnd() < 0.6);
+    const talks = [["画面遷移の相談", "専任プロジェクト"], ["アセット書き出しの相談", "専任プロジェクト"], ["新人のレビュー", "非開発業務"]];
+    talks.forEach((c) => { if (rnd() < 0.45) { const m = 10 + Math.round(rnd() * 35); items.push([c[0], "s", c[1], m]); worked += m; } });
+    const pool = TASKS.filter((t, k) => k === 0 || rnd() < 0.6);
     let left = target - worked;
     pool.forEach((t, k) => {
-      const m = k === pool.length - 1 ? Math.max(15, left) : Math.min(left, Math.round(t[3] * (0.6 + rnd())));
+      const m = k === 0 ? 0 : Math.min(left, Math.round(t[3] * (0.6 + rnd())));
       if (m > 0) { items.push([t[0], t[1], t[2], m]); left -= m; worked += m; }
     });
+    if (left > 0) { items.push([pool[0][0], pool[0][1], pool[0][2], left]); worked += left; }
     const gap = Math.round(rnd() * (i > 60 ? 50 : 25)), away = Math.round(rnd() * 20);
-    const t = { w: 0, m: 0, x: 0, a: away, g: gap };
+    const t = { w: 0, k: 0, s: 0, m: 0, a: away, g: gap };
     items.forEach((it) => { t[it[1]] += it[3]; });
     return { s: "09:30", e: "18:30", t, i: items };
   }

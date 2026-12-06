@@ -81,9 +81,14 @@
     hi = Math.min(hi, Math.max(0, opts.length - 1));
     list.replaceChildren(...(opts.length ? opts.map((o, i) => {
       const down = (e) => { e.preventDefault(); choose(o); };
-      if (o.create) return el("li", { class: "opt create" + (i === hi ? " hi" : ""), role: "option", onmousedown: down }, [el("span", { class: "nm", text: "「" + o.create + "」を始める" })]);
+      if (o.create) return el("li", { class: "opt create" + (i === hi ? " hi" : ""), role: "option", onmousedown: down }, [
+        el("span", { class: "nm", text: "「" + o.create + "」" }),
+        el("span", { class: "kinds" }, T.KINDS.map((k) => el("button", { type: "button", class: "kd k-" + k.k, text: k.name,
+          onmousedown: (e) => { e.preventDefault(); e.stopPropagation(); choose({ create: o.create, kind: k.k }); } })))
+      ]);
       const isArmed = armed === o.t.id;
-      return el("li", { class: "opt" + (i === hi ? " hi" : "") + (o.on ? " on" : "") + (o.t.kind === "misc" ? " misc" : ""), role: "option", onmousedown: down }, [
+      return el("li", { class: "opt" + (i === hi ? " hi" : "") + (o.on ? " on" : ""), role: "option", onmousedown: down }, [
+        el("span", { class: "tag k-" + o.t.kind, text: T.KIND_LABEL[o.t.kind] }),
         el("span", { class: "nm", text: o.t.name }),
         el("span", { class: "sp", text: o.on ? "計測中" : (o.spent ? T.dur(o.spent) : "") }),
         el("button", { type: "button", class: "del" + (isArmed ? " armed" : ""), text: isArmed ? "消す" : "×", "aria-label": "候補から消す",
@@ -95,7 +100,7 @@
   }
   function closeList() { list.hidden = true; armed = null; pick.setAttribute("aria-expanded", "false"); }
   function choose(o) {
-    if (o.create) mut((s) => T.start(s, T.addTask(s, o.create), env.now()));
+    if (o.create) mut((s) => T.start(s, T.addTask(s, o.create, "", o.kind || "work"), env.now()));
     else if (!o.on) startTask(o.t);
     pick.value = ""; hi = 0; closeList(); pick.blur();
   }
@@ -147,7 +152,7 @@
     renderTimeline(sm);
     renderVT(sm);
     const t = sm.totals;
-    $("tlStats").textContent = "実働 " + T.dur(sm.worked) + (t.gap ? "・未入力 " + T.dur(t.gap) : "") + (t.misc ? "・雑務 " + T.dur(t.misc) : "") + (t.away ? "・離席 " + T.dur(t.away) : "");
+    $("tlStats").textContent = "実働 " + T.dur(sm.worked) + (t.gap ? "・未入力 " + T.dur(t.gap) : "") + (t.talk ? "・相談 " + T.dur(t.talk) : "") + (t.away ? "・離席 " + T.dur(t.away) : "");
     $("logBox").classList.toggle("has-gap", t.gap >= (+S.settings.gapMin || 0) && t.gap > 0);
     renderSettings();
     renderSyncTitle();
@@ -254,14 +259,14 @@
     for (const x of segs) {
       if (x.type === "free" || x.b - x.a < 1) continue;
       const h = (x.b - x.a) * PX;
-      const f = x.ref && (x.type === "work" || x.type === "misc" || x.type === "away") ? T.findEntry(S, x.ref) : null;
+      const f = x.ref && x.type !== "gap" && x.type !== "lunch" ? T.findEntry(S, x.ref) : null;
       const live = f && f.entry.b == null && x.b >= Math.floor(nowMin);
       const blk = el("div", {
         class: "vt-blk c-" + x.type + (x.future ? " future" : "") + (h < 34 ? " thin" : ""),
         style: "top:" + y(x.a) + ";height:" + Math.max(2, h - 1).toFixed(1) + "px",
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
       }, [
-        el("span", { class: "vt-name", text: x.type === "gap" ? "未入力・タップで記録" : (x.name || "") + (x.type === "meeting" ? "（会議）" : "") }),
+        el("span", { class: "vt-name", text: x.type === "gap" ? "未入力・タップで記録" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "") }),
         el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) })
       ]);
       // 端が記録の開始・終了と一致するときだけ、つまんで動かせる
@@ -344,7 +349,7 @@
 
   function openSegSheet(x) {
     if (x.type === "gap") openSheet({ kind: "gap", a: x.a, b: x.b });
-    else if (x.type === "meeting") openSheet({ kind: "meeting", id: x.ref });
+    else if (x.type === "meeting" && !T.findEntry(S, x.ref)) openSheet({ kind: "meeting", id: x.ref });
     else if (x.type === "lunch") { if (x.ref === "lunch") { $("hoursCard").hidden = false; render(); $("hoursCard").scrollIntoView({ behavior: "smooth" }); } else openSheet({ kind: "meeting", id: x.ref }); }
     else if (x.ref) openSheet({ kind: "entry", id: x.ref });
   }
@@ -353,7 +358,10 @@
   function taskChips(onPick, currentName, withSpecial) {
     const list = T.sortedTasks(S).map((t) => [t.name, t]);
     if (withSpecial) list.push(["離席", { id: null, name: "離席", kind: "away" }]);
-    return el("div", { class: "chips" }, list.map(([n, t]) => el("button", { type: "button", class: n === currentName ? "on" : "", text: n, onclick: () => onPick(t) })));
+    return el("div", { class: "chips" }, list.map(([n, t]) => el("button", { type: "button", class: "kdot k-" + T.kindOf(t.kind) + (n === currentName ? " on" : ""), text: n, onclick: () => onPick(t) })));
+  }
+  function kindChips(cur, onPick) {
+    return el("div", { class: "kinds big" }, T.KINDS.map((k) => el("button", { type: "button", class: "kd k-" + k.k + (T.kindOf(cur) === k.k ? " on" : ""), text: k.name, onclick: () => onPick(k.k) })));
   }
   function timeInput(value, onchange) {
     const i = el("input", { type: "time", step: "60" });
@@ -370,8 +378,10 @@
       kids.push(el("h3", { text: "未入力 " + T.fromMin(c.a) + "–" + T.fromMin(c.b) + "（" + T.dur(c.b - c.a) + "）" }),
         el("div", { class: "muted", text: "何をしていましたか？ タップで記録します" }),
         taskChips((t) => { mut((s) => T.assignGap(s, date, T.atMin(date, c.a), T.atMin(date, c.b), t)); closeSheet(); }, "", true));
-      const nm = el("input", { type: "text", placeholder: "新しい作業名" });
-      kids.push(el("form", { onsubmit: (e) => { e.preventDefault(); const v = nm.value.trim(); if (!v) return; mut((s) => T.assignGap(s, date, T.atMin(date, c.a), T.atMin(date, c.b), T.addTask(s, v))); closeSheet(); } }, [nm]));
+      const nm = el("input", { type: "text", placeholder: "新しい名前を入れて区分を押す" });
+      const add = (k) => { const v = nm.value.trim(); if (!v) { nm.focus(); return; } mut((s) => T.assignGap(s, date, T.atMin(date, c.a), T.atMin(date, c.b), T.addTask(s, v, "", k))); closeSheet(); };
+      kids.push(el("form", { class: "new-row", onsubmit: (e) => { e.preventDefault(); add("work"); } }, [nm,
+        el("span", { class: "kinds" }, T.KINDS.map((k) => el("button", { type: "button", class: "kd k-" + k.k, text: k.name, onclick: () => add(k.k) })))]));
     } else if (c.kind === "entry") {
       const f = T.findEntry(S, c.id);
       if (!f) return closeSheet();
@@ -393,7 +403,8 @@
         ])
       ]);
       kids.push(el("h3", { text: e.name + "（" + T.dur((end - e.a) / T.MIN) + "）" }),
-        el("div", { class: "muted", text: "作業を付け替える" }),
+        kindChips(e.kind, (k) => mut((s) => T.setEntryKind(s, e.id, k))),
+        el("div", { class: "muted", text: "付け替える" }),
         taskChips((t) => mut((s) => T.applyEntryTask(s, e.id, t)), e.name, true),
         stepRow("開始", aM, setA), stepRow("終了", bM, setB, live));
       const fills = [];
@@ -429,7 +440,7 @@
       const proj = el("input", { type: "text", placeholder: "プロジェクト（日報用）" }); proj.value = t.project || ""; proj.onchange = () => upd({ project: proj.value.trim() });
       kids.push(el("h3", { text: "作業ボタン" }), name, proj,
         el("label", { class: "inline" }, [(() => { const cb = el("input", { type: "checkbox" }); cb.checked = !!t.pinned; cb.onchange = () => upd({ pinned: cb.checked }); return cb; })(), "いつも上に出す"]),
-        el("label", { class: "inline" }, [(() => { const cb = el("input", { type: "checkbox" }); cb.checked = t.kind === "misc"; cb.onchange = () => upd({ kind: cb.checked ? "misc" : "work" }); return cb; })(), "雑務として数える"]),
+        kindChips(t.kind, (k) => upd({ kind: k })),
         el("div", { class: "row-end" }, [
           el("button", { type: "button", class: "danger", text: "ボタンを消す（ログは残る）", onclick: () => { mut((s) => { s.tasks = s.tasks.filter((x) => x.id !== c.id); }); closeSheet(); } }),
           el("button", { type: "button", class: "primary", text: "閉じる", onclick: closeSheet })

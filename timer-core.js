@@ -14,6 +14,12 @@
   function hours(min, unit) { const u = unit || 15; const r = Math.round(min / u) * u; return String(+(r / 60).toFixed(2)); }
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const WD = ["日", "月", "火", "水", "木", "金", "土"];
+  // 入力する区分（未入力は自動）。古い記録の misc（雑務）は作業として扱う
+  const KINDS = [
+    { k: "work", name: "作業" }, { k: "think", name: "検討" }, { k: "talk", name: "相談" }, { k: "meeting", name: "会議" }
+  ];
+  const KIND_LABEL = { work: "作業", think: "検討", talk: "相談", meeting: "会議", away: "離席", gap: "未入力" };
+  const kindOf = (k) => (k === "think" || k === "talk" || k === "meeting" || k === "away" || k === "break") ? k : "work";
   function dateLabel(date) { const [y, m, d] = date.split("-").map(Number); return m + "/" + d + "（" + WD[new Date(y, m - 1, d).getDay()] + "）"; }
 
   function defaults() {
@@ -23,7 +29,7 @@
         start: "09:30", end: "18:30", lunch: true, lunchStart: "12:00", lunchEnd: "13:00",
         pomo: true, focusMin: 25, reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
       },
-      tasks: [{ id: "misc", name: "雑務", project: "", kind: "misc", pinned: true, last: 0 }],
+      tasks: [],
       days: {},
       pomo: null,        // { phase: "focus"|"rest"|"focusDone"|"restDone", end, taskId }
       idle: null,        // { since }
@@ -34,7 +40,8 @@
     const d = defaults();
     if (!s || typeof s !== "object") return d;
     s.settings = Object.assign(d.settings, s.settings || {});
-    s.tasks = Array.isArray(s.tasks) && s.tasks.length ? s.tasks : d.tasks;
+    s.tasks = Array.isArray(s.tasks) ? s.tasks : d.tasks;
+    s.tasks.forEach((t) => { t.kind = kindOf(t.kind); });
     s.days = s.days || {};
     s.archive = s.archive || {};
     return s;
@@ -77,7 +84,7 @@
     const date = dateStr(now);
     const d = day(state, date);
     d.confirmed = true;
-    const kind = task.kind || "work";
+    const kind = kindOf(task.kind);
     const e = { id: uid(), kind, taskId: task.id || null, name: task.name, project: task.project || "", a: now, b: null };
     d.log.push(e);
     if (task.id) { const t = state.tasks.find((x) => x.id === task.id); if (t) t.last = now; }
@@ -93,7 +100,7 @@
     if (!name) return null;
     const hit = state.tasks.find((t) => t.name === name);
     if (hit) return hit;
-    const t = { id: uid(), name, project: project || "", kind: kind || "work", pinned: false, last: Date.now() };
+    const t = { id: uid(), name, project: project || "", kind: kindOf(kind), pinned: false, last: Date.now() };
     state.tasks.push(t);
     return t;
   }
@@ -145,11 +152,20 @@
   }
   function assignGap(state, date, a, b, task) {
     const d = day(state, date);
-    d.log.push({ id: uid(), kind: task.kind || "work", taskId: task.id || null, name: task.name, project: task.project || "", a, b });
+    d.log.push({ id: uid(), kind: kindOf(task.kind), taskId: task.id || null, name: task.name, project: task.project || "", a, b });
     sortLog(d);
   }
   function applyEntryTask(state, id, task) {
-    updateEntry(state, id, { kind: task.kind || "work", taskId: task.id || null, name: task.name, project: task.project || "" });
+    updateEntry(state, id, { kind: kindOf(task.kind), taskId: task.id || null, name: task.name, project: task.project || "" });
+  }
+
+  // 区分を変える。作業の候補にも覚えさせ、次からその区分で始まるようにする
+  function setEntryKind(state, id, kind) {
+    const f = findEntry(state, id);
+    if (!f) return;
+    f.entry.kind = kindOf(kind);
+    const t = f.entry.taskId && state.tasks.find((x) => x.id === f.entry.taskId);
+    if (t) t.kind = kindOf(kind);
   }
 
   // ---------- 計算 ----------
@@ -175,7 +191,7 @@
       const meet = meets.filter((x) => x.a <= c && c < x.b).sort((p, q) => (p.b - p.a) - (q.b - q.a))[0];
       if (hard) label = { type: hard.e.kind, name: hard.e.name, ref: hard.e.id };
       else if (meet && !meet.m.isBreak) label = { type: "meeting", name: meet.m.title, ref: meet.m.id, project: meet.m.project || "" };
-      else if (ex.length) { const x = ex[ex.length - 1]; label = { type: x.e.kind === "misc" ? "misc" : "work", name: x.e.name, ref: x.e.id, project: x.e.project }; }
+      else if (ex.length) { const x = ex[ex.length - 1]; label = { type: kindOf(x.e.kind), name: x.e.name, ref: x.e.id, project: x.e.project }; }
       else if ((meet && meet.m.isBreak) || (lunch && lunch.a <= c && c < lunch.b)) label = { type: "lunch", name: "昼休み", ref: meet ? meet.m.id : "lunch" };
       else if (m < ws || m >= we) label = { type: "off", name: "", ref: "" };
       else if (c < nowMin) label = { type: "gap", name: "未入力", ref: "" };
@@ -188,10 +204,11 @@
     return { segs: segs.filter((x) => x.type !== "off"), lo, hi, ws, we, nowMin };
   }
 
+  const WORKED = ["work", "think", "talk", "meeting"];
   function summary(state, date, now) {
     const r = resolve(state, date, now);
     const d = day(state, date);
-    const totals = { work: 0, meeting: 0, misc: 0, break: 0, away: 0, lunch: 0, gap: 0, free: 0 };
+    const totals = { work: 0, think: 0, talk: 0, meeting: 0, break: 0, away: 0, lunch: 0, gap: 0, free: 0 };
     const byName = new Map();
     let futureMeeting = 0, futureLunch = 0;
     for (const x of r.segs) {
@@ -202,7 +219,7 @@
         continue;
       }
       totals[x.type] = (totals[x.type] || 0) + len;
-      if (x.type === "work" || x.type === "meeting" || x.type === "misc") {
+      if (WORKED.includes(x.type)) {
         const k = x.type + "|" + x.name;
         const o = byName.get(k) || { kind: x.type, name: x.name, project: x.project || "", minutes: 0 };
         o.minutes += len;
@@ -217,7 +234,7 @@
     return {
       r, totals, items: [...byName.values()], untilEnd, usable, futureMeeting, futureLunch, next,
       nextIn: next ? toMin(next.start) - r.nowMin : null, gaps,
-      worked: totals.work + totals.meeting + totals.misc, afterEnd: r.nowMin >= r.we, beforeStart: r.nowMin < r.ws
+      worked: totals.work + totals.think + totals.talk + totals.meeting, afterEnd: r.nowMin >= r.we, beforeStart: r.nowMin < r.ws
     };
   }
 
@@ -226,7 +243,7 @@
     const sm = summary(state, date, now);
     const u = +state.settings.roundMin || 15;
     const lines = sm.items.filter((x) => x.minutes >= u / 2).sort((a, b) => b.minutes - a.minutes)
-      .map((x) => "・" + x.name + (x.kind === "meeting" ? "（会議）" : "") + " " + hours(x.minutes, u) + "h");
+      .map((x) => "・" + x.name + (x.kind === "work" || x.name.includes(KIND_LABEL[x.kind]) ? "" : "（" + KIND_LABEL[x.kind] + "）") + " " + hours(x.minutes, u) + "h");
     const d = day(state, date);
     const head = dateLabel(date) + " " + d.start + "〜" + d.end;
     const foot = sm.totals.gap >= u / 2 ? ["", "※未入力 " + hours(sm.totals.gap, u) + "h"] : [];
@@ -268,7 +285,7 @@
   // ---------- 記録の保管（ローカル14日・それより前はConfluenceへ） ----------
   const KEEP_DAYS = 14;
   function addDays(date, n) { const [y, m, d] = date.split("-").map(Number); return dateStr(new Date(y, m - 1, d + n).getTime()); }
-  const KIND = { work: "w", meeting: "m", misc: "x" };
+  const KIND = { work: "w", think: "k", talk: "s", meeting: "m" };
   // 1日分を小さくまとめる（Confluenceに送る形）
   function compactDay(state, date) {
     const d = state.days[date];
@@ -276,7 +293,7 @@
     const t = sm.totals;
     return {
       s: d.start, e: d.end,
-      t: { w: t.work, m: t.meeting, x: t.misc, a: t.away, g: t.gap },
+      t: { w: t.work, k: t.think, s: t.talk, m: t.meeting, a: t.away, g: t.gap },
       i: sm.items.filter((x) => x.minutes >= 1).map((x) => [x.name, KIND[x.kind] || "w", x.project || "", Math.round(x.minutes)])
     };
   }
@@ -314,9 +331,9 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
-    findEntry, updateEntry, deleteEntry, splitEntry, assignGap, applyEntryTask,
+    findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,
     resolve, summary, nippoText, mergeMeetings,
     KEEP_DAYS, addDays, compactDay, housekeep, pendingByMonth, markSent
   };
