@@ -136,7 +136,7 @@
   - 目次 `nippo.timer.index.N` に、だれの何月分があるかを置く。
   - 送るときは全件を読まず、送る月と目次だけを読み書きする。
 - **ページを分ける**：記録を送る「保存先ページ」と、見る「振り返りページ」を分ける。
-  - 振り返りページは、HTMLマクロに `confluence/timer-report.html` を貼り、`data-page-id` に保存先のページIDを入れる。
+  - 振り返りページに `confluence/timer-report.js` を添付し、HTMLマクロに `confluence/timer-report-macro.html` の数行（`data-page-id` に保存先のページID、`src` に添付ファイルのURL）を書く。
   - 拡張の設定には「保存先ページのID」「振り返りページのID」を置く。
 - **振り返りページ（時間の使い方）**：時間より区分の比率を主役にする。
   - 上から、ドーナツと区分ごとの比率（時間は小さく添える）、比率の移り変わり（各列100%・日／週／月ごと）、業務の種類別、多かったもの上位15。
@@ -155,7 +155,8 @@
 | `background.js` | バッジ・通知・離席・自動で止める／始める・保管と送信 |
 | `core.js` / `env-chrome.js` | 日報アシスタントのOutlook読み取り（`readOwaTokens`、`itemsFromCalendarView`、`fetchOwnDay` を追加） |
 | `confluence.js` | Content Properties の読み書き（`getProp`、`readParts` を追加） |
-| `confluence/timer-report.html` | 振り返りページ（HTMLマクロに貼る） |
+| `confluence/timer-report.js` | 振り返りページ（ページに添付する） |
+| `confluence/timer-report-macro.html` | 振り返りページのHTMLマクロに書く数行 |
 | `preview/build-timer.py`、`preview/build-report.py` | ブラウザだけで動くプレビューを作る |
 
 ## まだ確かめていないこと（最優先）

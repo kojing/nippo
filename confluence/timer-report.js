@@ -1,13 +1,17 @@
-<!-- 業務カウントダウンの振り返り（Confluence の HTML マクロに貼る）
-     このページの Content Properties を、目次（nippo.timer.index）を見て「選んだ人・期間の月」だけ読む。
-     一度読んだ月はブラウザに残し、Confluence 側が更新されていなければ読み直さない。
-     保存先（記録を送るページ）と表示するページを分けるときは、data-page-id に保存先のページIDを入れる -->
-<div id="nippo-timer-report" data-page-id=""></div>
-<script>
+/* 業務カウントダウンの振り返り「時間の使い方」
+ * Confluence の振り返りページに、このファイルを添付し、HTML マクロに次の数行を書く（confluence/timer-report-macro.html）。
+ *   <div id="nippo-timer-report" data-page-id="保存先のページID"></div>
+ *   <script src="/download/attachments/このページのID/timer-report.js"></script>
+ * 保存先ページの Content Properties を、目次（nippo.timer.index）を見て「選んだ人・期間の月」だけ読む。
+ * 一度読んだ月はブラウザに残し、Confluence 側が更新されていなければ読み直さない。
+ * data-page-id が空なら、このページ自身の Content Properties を読む。
+ */
 (function () {
   "use strict";
-  var host = document.getElementById("nippo-timer-report");
-  if (!host || host.shadowRoot) return;
+  // 置き場所：<div id="nippo-timer-report"> または class="nippo-timer-report" の要素（いくつでも）
+  var hosts = [].slice.call(document.querySelectorAll("#nippo-timer-report, .nippo-timer-report"));
+  hosts.forEach(function (host) { if (!host.shadowRoot) mount(host); });
+  function mount(host) {
   var root = host.attachShadow({ mode: "open" });
 
   // 比率の分母：記録した時間すべて（未入力・離席を含む）
@@ -346,5 +350,5 @@
     state.user = state.users[me] ? me : (Object.keys(state.users)[0] || "");
     refresh();
   }).catch(function (e) { app.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; });
+  }
 })();
-</script>

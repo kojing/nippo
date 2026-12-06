@@ -27,9 +27,9 @@
   - キー：`nippo.timer.<ユーザーキー>.<YYYY-MM>.N`（大きくなったら分割）と目次 `nippo.timer.index.N`（だれの何月分があるか）。送るときは全件を読まず、送る月と目次だけを読み書きする
 - **ページの分け方（おすすめ）**：記録を送る「保存先ページ」と、見る「振り返りページ」を分ける
   1. 保存先ページを作る（本文は空でよい。全員が編集できる権限にする）。そのページIDを拡張の設定「保存先ページのID」に入れる
-  2. 振り返りページを作り、HTMLマクロに `confluence/timer-report.html` を貼って `data-page-id` に保存先のページIDを入れる（このページは編集をしぼってよい）
+  2. 振り返りページを作り、`confluence/timer-report.js` を添付する。HTMLマクロには `confluence/timer-report-macro.html` の数行を書き、`data-page-id` に保存先のページID、`src` にこのページのIDを入れる（このページは編集をしぼってよい）
   3. 拡張の設定「振り返りページのID」に振り返りページのIDを入れると「振り返りを開く」でそこが開く
-- **振り返りページ**：`confluence/timer-report.html` をそのページのHTMLマクロに貼ると、カレンダーやプリセット（今月・先月・直近4週・直近3か月・半年）で期間を絞り、区分（作業・検討・会議・相談・未入力・離席）の比率、比率の移り変わり（日／週／月ごと）、プロジェクト別の比率と区分の内訳、多かったものを表示する。時間は小さく添えるだけ。目次を見て、選んだ人・期間の月だけをキー指定で並行して読み、一度読んだ月はブラウザに残す（Confluence側が更新されていなければ読み直さない）。目次のない古いページは全件を読む
+- **振り返りページ**：振り返りページに `confluence/timer-report.js` を添付し、HTMLマクロに `confluence/timer-report-macro.html` の数行を書くと、カレンダーやプリセット（今月・先月・直近4週・直近3か月・半年）で期間を絞り、区分（作業・検討・会議・相談・未入力・離席）の比率、比率の移り変わり（日／週／月ごと）、プロジェクト別の比率と区分の内訳、多かったものを表示する。時間は小さく添えるだけ。目次を見て、選んだ人・期間の月だけをキー指定で並行して読み、一度読んだ月はブラウザに残す（Confluence側が更新されていなければ読み直さない）。目次のない古いページは全件を読む
 
 デモ：`python3 preview/build-timer.py` で `preview/timer-preview.html`（ブラウザだけで動く）、`python3 preview/build-report.py` で振り返りページのデモを作ります。
 
@@ -73,7 +73,7 @@
 - `env-chrome.js` タブ操作・Outlookの読み取り・権限
 - `confluence.js` / `sync.js` Confluenceへの保存
 - `app.*` 日報まとめ / `options.*` オプション / `popup.*` ポップアップ
-- `timer-core.js` カウントダウンの記録と計算 / `timer.*` サイドパネル / `timer-env-chrome.js` 保存とOutlook / `timer-sync.js` Confluenceへの送信 / `background.js` バッジ・通知・離席・保管 / `confluence/timer-report.html` 振り返りページ
+- `timer-core.js` カウントダウンの記録と計算 / `timer.*` サイドパネル / `timer-env-chrome.js` 保存とOutlook / `timer-sync.js` Confluenceへの送信 / `background.js` バッジ・通知・離席・保管 / `confluence/timer-report.js` 振り返りページ（添付）・`confluence/timer-report-macro.html` マクロに書く数行
 
 ## プレビュー
 `preview/` は模擬の日報システムで拡張を動かすデモページです。`python3 preview/build.py` で `preview/preview.html` を作ります（拡張のファイルを埋め込みます）。
