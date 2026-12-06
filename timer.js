@@ -152,7 +152,7 @@
   // ---------- 画面全体 ----------
   function render() {
     const now = env.now();
-    if (env.demo && T.autoStop(S, now)) { env.save(S); }   // 拡張ではバックグラウンドが止める
+    if (env.demo) { const a = T.autoStop(S, now), b = T.autoPlan(S, now); if (a || b) env.save(S); }   // 拡張ではバックグラウンドが行う
     const date = today();
     const d = T.day(S, date);
     $("hDate").textContent = T.dateLabel(date);
@@ -238,7 +238,7 @@
     const pct = (m) => (100 * (m - lo) / span).toFixed(3) + "%";
     const tl = $("timeline");
     const nodes = segs.filter((x) => x.type !== "free").map((x) => el("div", {
-      class: "seg c-" + x.type + (x.future ? " future" : ""),
+      class: "seg c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.future ? " future" : ""),
       style: "left:" + pct(x.a) + ";width:" + (100 * (x.b - x.a) / span).toFixed(3) + "%",
       title: T.fromMin(x.a) + "–" + T.fromMin(x.b) + " " + (x.name || ""),
       onclick: () => openLogAt(x.a)
@@ -281,11 +281,11 @@
       const f = x.ref && x.type !== "gap" && x.type !== "lunch" ? T.findEntry(S, x.ref) : null;
       const live = f && f.entry.b == null && x.b >= Math.floor(nowMin);
       const blk = el("div", {
-        class: "vt-blk c-" + x.type + (x.future ? " future" : "") + (h < 34 ? " thin" : ""),
+        class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.future ? " future" : "") + (h < 34 ? " thin" : ""),
         style: "top:" + y(x.a) + ";height:" + Math.max(2, h - 1).toFixed(1) + "px",
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
       }, [
-        el("span", { class: "vt-name", text: x.type === "gap" ? "" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "") }),
+        el("span", { class: "vt-name", text: x.type === "gap" ? "" : x.type === "plan" ? x.name + "（予約・" + T.KIND_LABEL[x.kind] + "）" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "") }),
         el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) })
       ]);
       // 端が記録の開始・終了と一致するときだけ、つまんで動かせる
@@ -298,6 +298,14 @@
     }
     if (!past && nowMin >= top && nowMin <= bottom) nodes.push(el("div", { class: "vt-now", style: "top:" + y(nowMin) }));
     vt.replaceChildren(...nodes);
+    // 空いている「これから」の時間をタップすると予約できる
+    vt.onclick = (ev) => {
+      if (ev.target !== vt && !ev.target.classList.contains("vt-line")) return;
+      const m = top + (ev.clientY - vt.getBoundingClientRect().top) / PX;
+      if (past || m < nowMin) return;
+      const st = Math.max(Math.ceil(nowMin / 5) * 5, Math.floor(m / 15) * 15);
+      openSheet({ kind: "plan", id: null, start: T.fromMin(st), end: T.fromMin(Math.min(24 * 60 - 5, st + 60)) });
+    };
     if (!segs.some((x) => !x.future && x.type !== "free")) vt.append(el("div", { class: "vt-empty", text: "まだ記録がありません" }));
   }
 
@@ -367,6 +375,7 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && sheetCtx) closeSheet(); });
 
   function openSegSheet(x) {
+    if (x.type === "plan") return openSheet({ kind: "plan", id: x.ref });
     if (x.type === "gap") openSheet({ kind: "gap", a: x.a, b: x.b });
     else if (x.type === "meeting" && !T.findEntry(S, x.ref)) openSheet({ kind: "meeting", id: x.ref });
     else if (x.type === "lunch") { if (x.ref === "lunch") { $("hoursCard").hidden = false; render(); $("hoursCard").scrollIntoView({ behavior: "smooth" }); } else openSheet({ kind: "meeting", id: x.ref }); }
@@ -396,7 +405,36 @@
     const c = sheetCtx, sh = $("sheet"), date = today();
     if (!c) return;
     const kids = [];
-    if (c.kind === "extend") {
+    if (c.kind === "plan") {
+      const date = today();
+      const d = T.day(S, date);
+      const p = c.id ? (d.plans || []).find((x) => x.id === c.id) : null;
+      if (c.id && !p) return closeSheet();
+      const cur = c.draft = c.draft || (p ? { name: p.name, kind: p.kind, project: p.project, start: p.start, end: p.end } : { name: "", kind: "think", project: T.defaultType(S), start: c.start, end: c.end });
+      const nm = el("input", { type: "text", class: "name-input", placeholder: "予約する検討・作業の名前", list: "planNames", "aria-label": "名前" });
+      nm.value = cur.name;
+      nm.oninput = () => { cur.name = nm.value; const t = S.tasks.find((x) => x.name === nm.value.trim()); if (t) { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); refreshSheet(); nm.focus(); } };
+      const names = el("datalist", { id: "planNames" }, T.sortedTasks(S).map((t) => el("option", { value: t.name })));
+      const ts = (v, set) => { const i = el("input", { type: "time", step: "300" }); i.value = v; i.onchange = () => i.value && set(i.value); return i; };
+      const save = () => {
+        const v = nm.value.trim();
+        if (!v) { nm.focus(); return; }
+        if (T.toMin(cur.end) <= T.toMin(cur.start)) return;
+        mut((s) => T.savePlan(s, date, Object.assign(p ? { id: p.id } : {}, { name: v, kind: cur.kind, project: cur.project, start: cur.start, end: cur.end })));
+        closeSheet();
+      };
+      nm.onkeydown = (ev) => { if (ev.key === "Enter" && !ev.isComposing) save(); };
+      kids.push(el("h3", { text: p ? "予約" : "予約する" }),
+        el("div", { class: "times" }, [ts(cur.start, (v) => { cur.start = v; }), el("span", { text: "〜" }), ts(cur.end, (v) => { cur.end = v; })]),
+        nm, names,
+        kindChips(cur.kind, (k) => { cur.kind = k; refreshSheet(); }),
+        typeChips(cur.project, (t) => { cur.project = t; refreshSheet(); }),
+        el("div", { class: "muted", text: "開始時刻になると自動で計測が始まり、終わりの時刻で止まります" }),
+        el("div", { class: "row-end" }, [
+          p ? el("button", { type: "button", class: "danger", text: "削除", onclick: () => { mut((s) => T.deletePlan(s, date, p.id)); closeSheet(); } }) : el("span"),
+          el("button", { type: "button", class: "primary", text: "保存", onclick: save })
+        ]));
+    } else if (c.kind === "extend") {
       const d = T.day(S, realToday());
       kids.push(el("h3", { text: "終業時刻（" + d.end + "）を過ぎています" }),
         el("div", { class: "muted", text: "終了時刻を延ばして始めますか？ 延ばさないと終業時刻で止まります" }),

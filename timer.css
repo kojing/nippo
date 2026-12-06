@@ -231,3 +231,9 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .copy-item small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .copy-item.none b { color: var(--muted); font-weight: 400; }
 .icon.sync { height: 28px; width: 32px; padding: 0; }
+
+.vt-blk.c-plan { background: color-mix(in srgb, var(--k) 14%, transparent); border: 1px dashed var(--k); color: var(--k); }
+.vt-blk.c-plan.future { opacity: 1; }
+.timeline .seg.c-plan { background: color-mix(in srgb, var(--k) 35%, transparent); }
+.vt { cursor: copy; }
+.vt-blk { cursor: pointer; }

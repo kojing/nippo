@@ -45,6 +45,7 @@
     s.days = s.days || {};
     s.archive = s.archive || {};
     s.meetingTypes = s.meetingTypes || {};
+    for (const k in s.days) s.days[k].plans = s.days[k].plans || [];
     renameType(s, "チーム作業", "プロジェクト業務");
     s.settings.pomo = false;   // ポモドーロはやめた（古い設定が残っていても使わない）
     s.pomo = null;
@@ -70,7 +71,7 @@
       state.days[date] = {
         start: st.start, end: st.end,
         lunch: st.lunch ? { start: st.lunchStart, end: st.lunchEnd } : null,
-        meetings: [], log: [], confirmed: true, fetchedAt: 0
+        meetings: [], log: [], plans: [], confirmed: true, fetchedAt: 0
       };
     }
     return state.days[date];
@@ -134,12 +135,41 @@
       const at = atMin(r.date, toMin(m.start));
       if (at > r.entry.a) cuts.push({ at, reason: "meeting", title: m.title });
     });
+    const plan = r.entry.planId && (d.plans || []).find((p) => p.id === r.entry.planId);
+    if (plan) { const at = atMin(r.date, toMin(plan.end)); if (at > r.entry.a) cuts.push({ at, reason: "plan" }); }
     const hit = cuts.filter((c) => c.at <= now).sort((a, b) => a.at - b.at)[0];
     if (!hit) return null;
     const name = r.entry.name;
     stop(state, now, hit.at);
     return Object.assign({ name }, hit);
   }
+  // 予約（事前に時間を決めた作業・検討）：開始時刻になったら、その時刻から計測を始める
+  function autoPlan(state, now) {
+    const date = dateStr(now);
+    const d = state.days[date];
+    if (!d || !d.plans) return null;
+    const nowMin = minOfDay(now);
+    const p = d.plans.filter((x) => !x.started && toMin(x.start) <= nowMin && nowMin < toMin(x.end))
+      .sort((a, b) => toMin(a.start) - toMin(b.start))[0];
+    if (!p) return null;
+    p.started = true;
+    const at = atMin(date, toMin(p.start));
+    const t = p.taskId && state.tasks.find((x) => x.id === p.taskId);
+    const e = start(state, { id: t ? t.id : null, name: p.name, kind: p.kind, project: p.project }, Math.max(at, now - 60 * MIN) === at ? at : now);
+    e.planId = p.id;
+    return p;
+  }
+  function savePlan(state, date, plan) {
+    const d = day(state, date);
+    d.plans = d.plans || [];
+    const t = addTask(state, plan.name, plan.project, plan.kind);
+    const p = Object.assign({ id: uid(), started: false }, plan, { taskId: t ? t.id : null });
+    const i = d.plans.findIndex((x) => x.id === p.id);
+    if (i >= 0) d.plans[i] = p; else d.plans.push(p);
+    d.plans.sort((a, b) => toMin(a.start) - toMin(b.start));
+    return p;
+  }
+  function deletePlan(state, date, id) { const d = day(state, date); d.plans = (d.plans || []).filter((x) => x.id !== id); }
   // 終業時刻を過ぎているか（今日の作業を始めてよいか）
   function afterEnd(state, now) {
     const date = dateStr(now);
@@ -306,6 +336,7 @@
     const meets = d.meetings.filter((m) => !m.skip && !m.allDay).map((m) => ({ m, a: toMin(m.start), b: toMin(m.end) || 24 * 60 }))
       .filter((x) => x.a != null);
     const lunch = d.lunch ? { a: toMin(d.lunch.start), b: toMin(d.lunch.end) } : null;
+    const plans = (d.plans || []).map((p) => ({ p, a: toMin(p.start), b: toMin(p.end) })).filter((x) => x.a != null && x.b > x.a);
     let lo = ws, hi = we;
     logs.forEach((x) => { lo = Math.min(lo, Math.floor(x.a)); hi = Math.max(hi, Math.ceil(x.b)); });
     const segs = [];
@@ -319,6 +350,10 @@
       if (hard) label = { type: hard.e.kind, name: hard.e.name, ref: hard.e.id };
       else if (meet && !meet.m.isBreak) label = { type: "meeting", name: meet.m.title, ref: meet.m.id, project: meet.m.project || "" };
       else if (ex.length) { const x = ex[ex.length - 1]; label = { type: kindOf(x.e.kind), name: x.e.name, ref: x.e.id, project: x.e.project }; }
+      else if (c >= nowMin && plans.some((x) => x.a <= c && c < x.b)) {
+        const x = plans.filter((q) => q.a <= c && c < q.b)[0];
+        label = { type: "plan", name: x.p.name, ref: x.p.id, kind: x.p.kind, project: x.p.project };
+      }
       else if ((meet && meet.m.isBreak) || (lunch && lunch.a <= c && c < lunch.b)) label = { type: "lunch", name: "昼休み", ref: meet ? meet.m.id : "lunch" };
       else if (m < ws || m >= we) label = { type: "off", name: "", ref: "" };
       else if (c < nowMin) label = { type: "gap", name: "未入力", ref: "" };
@@ -464,7 +499,7 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, autoStop, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, autoStop, autoPlan, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,
