@@ -4,6 +4,11 @@
   const $ = (id) => document.getElementById(id);
   $("openApp").onclick = () => { env.openApp(); window.close(); };
   $("openOptions").onclick = () => env.openOptions();
+  $("openTimer").onclick = async () => {
+    const w = await chrome.windows.getCurrent();
+    await chrome.sidePanel.open({ windowId: w.id }).catch(() => {});
+    window.close();
+  };
 
   const data = await window.NippoSync.loadLocal(env);
   const list = data.meta.list || [];

@@ -1,3 +1,5 @@
 preview/preview.html
 *.zip
 .DS_Store
+preview/timer-preview.html
+preview/report-preview.html

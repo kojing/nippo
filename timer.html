@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>業務カウントダウン</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="timer.css">
+</head>
+<body>
+  <div id="timerApp" class="tm">
+    <header class="tm-head">
+      <div class="grow">
+        <button id="dPrev" class="icon nav" aria-label="前の日"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+        <b id="hDate"></b>
+        <button id="dNext" class="icon nav" aria-label="次の日"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+        <button id="dToday" class="link today-btn" hidden>今日</button>
+        <button id="hHours" class="link" title="この日の勤務時間を変える"></button>
+      </div>
+      <span class="sync-msg muted" id="syncMsg"></span>
+      <div class="copy-wrap">
+        <button id="fCopyBtn" class="icon" title="日報にコピー" aria-label="日報にコピー" aria-haspopup="menu" aria-expanded="false">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="2.5" width="8.5" height="10.5" rx="1.5"/><path d="M3 5.5v8A1.5 1.5 0 0 0 4.5 15H10"/></svg>
+        </button>
+        <div class="copy-menu" id="copyMenu" role="menu" hidden></div>
+      </div>
+      <button id="fOutlook" class="icon sync" title="Outlookから予定を読み込む" aria-label="Outlookから予定を読み込む"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 6.5A5.5 5.5 0 0 0 3.6 4.4L2.5 5.5"/><path d="M2.5 2.5v3h3"/><path d="M2.5 9.5a5.5 5.5 0 0 0 9.9 2.1l1.1-1.1"/><path d="M13.5 13.5v-3h-3"/></svg></button>
+      <button id="hSettings" class="icon" title="設定" aria-label="設定"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6"/><circle cx="10" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/></svg></button>
+    </header>
+
+    <section id="hoursCard" class="card hours" hidden>
+      <div class="hours-row"><span class="lbl">開始</span><input type="time" id="hsStart" step="300"></div>
+      <div class="hours-row"><span class="lbl">終了</span><input type="time" id="hsEnd" step="300"></div>
+      <div class="hours-row">
+        <label class="lbl inline"><input type="checkbox" id="hsLunch"> 昼休み</label>
+        <input type="time" id="hsLunchS" step="300"><span>〜</span><input type="time" id="hsLunchE" step="300">
+      </div>
+    </section>
+
+    <section class="hero" id="hero">
+      <span class="hero-label" id="heroLabel">作業に使える</span>
+      <b class="hero-num" id="mUsable">―</b>
+      <span class="hero-sub" id="mSub"></span>
+      <div class="timeline" id="timeline"></div>
+      <div class="tl-hours" id="tlHours"></div>
+    </section>
+
+    <section id="prompts"></section>
+
+    <section class="ctl" id="nowCard">
+      <div class="picker" id="picker">
+        <span class="now-dot" aria-hidden="true"></span>
+        <div class="cur"><span class="now-name" id="nName"></span><b class="now-time" id="nTime"></b></div>
+        <input type="text" id="pick" placeholder="作業を選ぶ・入力する" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pickList" aria-label="作業を選ぶ・入力する">
+        <button type="button" id="pickToggle" class="pick-toggle" aria-label="作業の候補を開く">▾</button>
+        <ul id="pickList" class="pick-list" role="listbox" hidden></ul>
+      </div>
+      <button type="button" id="nStop" class="stop" aria-label="止める" title="止める"><span></span></button>
+    </section>
+
+    <div class="vt" id="vt"></div>
+
+
+    <section class="card" id="settingsCard" hidden>
+      <div class="card-title">設定</div>
+      <div class="set-grid">
+        <label>いつもの開始<input type="time" id="sStart" step="300"></label>
+        <label>いつもの終了<input type="time" id="sEnd" step="300"></label>
+        <label>昼休み 開始<input type="time" id="sLunchS" step="300"></label>
+        <label>昼休み 終了<input type="time" id="sLunchE" step="300"></label>
+        <label>離席とみなす（分）<input type="number" id="sIdle" min="1" step="1"></label>
+        <label>ログの丸め（分）<input type="number" id="sLogRound" min="1" step="1"></label>
+        <label>日報の時間の丸め（分）<input type="number" id="sRound" min="1" step="1"></label>
+      </div>
+      <label class="inline"><input type="checkbox" id="sLunch"> 昼休みを毎日入れる</label>
+      <label class="inline"><input type="checkbox" id="sAuto"> 最初に開いたときOutlookの会議を読む</label>
+      <label>作業として扱う予定の区分（読点区切り）<input type="text" id="sWorkCats"></label>
+      <label>業務の種類（読点区切り・最初が既定）<input type="text" id="sTypes"></label>
+      <div id="typeKw"></div>
+      <label>一日休とみなす文字（読点区切り）<input type="text" id="sLeaveFull"></label>
+      <label>午前休とみなす文字<input type="text" id="sLeaveAm"></label>
+      <label>午後休とみなす文字<input type="text" id="sLeavePm"></label>
+      <div class="card-title sub-title">記録の保管</div>
+      <p class="muted" id="arcStatus"></p>
+      <label>保存先ページのID（記録を送るページ。空なら日報アシスタントのConfluence設定と同じ）<input type="text" id="sReport" inputmode="numeric"></label>
+      <label>振り返りページのID（「振り返りを開く」で開くページ。空なら保存先と同じ）<input type="text" id="sView" inputmode="numeric"></label>
+      <div class="chips">
+        <button type="button" id="arcPush">いま送る</button>
+        <button type="button" id="openReport">振り返りを開く</button>
+        <button type="button" id="openApp">日報まとめを開く</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="sheet-back" id="sheetBack" hidden></div>
+  <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true"></div>
+
+  <script src="core.js"></script>
+  <script src="nippo-adapter.js"></script>
+  <script src="confluence.js"></script>
+  <script src="sync.js"></script>
+  <script src="env-chrome.js"></script>
+  <script src="timer-core.js"></script>
+  <script src="timer-sync.js"></script>
+  <script src="timer-env-chrome.js"></script>
+  <script src="timer.js"></script>
+</body>
+</html>

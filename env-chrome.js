@@ -151,6 +151,26 @@
     return { byDate };
   }
 
+  // 自分の予定表だけを読む：Outlookのタブからサインイン情報を借り、calendarView を拡張から呼ぶ
+  async function fetchOwnDay(date) {
+    const tab = await ensureOutlookTab();
+    const toks = (await run(tab.id, C.readOwaTokens).catch(() => null)) || [];
+    if (!toks.length) throw codedError("OWN_NONE", "Outlookのサインイン情報が見つかりません");
+    toks.sort((a, b) => (b.calendars - a.calendars) || (a.api === "outlook" ? -1 : 1));
+    let lastErr = null;
+    for (const t of toks) {
+      try {
+        const res = await fetch(C.calendarViewUrl(t.api, date), {
+          headers: { Authorization: "Bearer " + t.secret, Accept: "application/json", Prefer: 'outlook.timezone="UTC"' }
+        });
+        if (!res.ok) { lastErr = new Error(t.api + " " + res.status); continue; }
+        const j = await res.json();
+        return { items: C.itemsFromCalendarView(j.value || [], t.api, date), via: t.api };
+      } catch (e) { lastErr = e; }
+    }
+    throw codedError("OWN_FAIL", "自分の予定表を読めませんでした（" + (lastErr ? lastErr.message : "") + "）");
+  }
+
   window.NippoEnv = {
     store: {
       get: (k) => chrome.storage.local.get(k),
@@ -164,7 +184,7 @@
     },
     today: () => C.todayStr(),
     nippo: { readUnsubmitted, fill, pick, showTab, open: (s) => nippoTab(s, true) },
-    outlook: { detect, fetchDates, showTab, openCalendar: () => chrome.tabs.create({ url: C.calendarUrl(C.todayStr(), "day") }) },
+    outlook: { detect, fetchDates, fetchOwnDay, showTab, openCalendar: () => chrome.tabs.create({ url: C.calendarUrl(C.todayStr(), "day") }) },
     confluence: (base, pageId, shard) => new window.NippoConfluence.ConfluenceStore(base, pageId, shard),
     // クリックの処理の最初に呼ぶこと（ユーザー操作の中でしか許可ダイアログを出せない）
     requestOrigins: (urls) => {

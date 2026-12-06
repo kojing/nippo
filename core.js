@@ -110,6 +110,65 @@
     return info;
   }
 
+  // ---------- 自分の予定表だけを読む（ページ内に注入。自己完結させること） ----------
+  // Outlook on the web がブラウザに持っているサインイン情報から、Outlook / Graph 用のものだけを探して返す。
+  // 他人の予定表を重ねて表示していても、me/calendarView は自分の予定表だけを返す。
+  function readOwaTokens() {
+    const out = [];
+    const now = Date.now() / 1000;
+    [window.localStorage, window.sessionStorage].forEach(function (st) {
+      if (!st) return;
+      for (let i = 0; i < st.length; i++) {
+        const k = st.key(i);
+        if (!/accesstoken/i.test(k)) continue;
+        try {
+          const v = JSON.parse(st.getItem(k));
+          if (!v || !v.secret) continue;
+          const target = String(v.target || "").toLowerCase();
+          const api = /graph\.microsoft\.com/.test(target) ? "graph" : /outlook\.office(365)?\.com|outlook\.cloud\.microsoft/.test(target) ? "outlook" : "";
+          if (!api) continue;
+          const exp = +v.expiresOn || +v.extendedExpiresOn || 0;
+          if (exp && exp < now + 60) continue;
+          out.push({ api, secret: v.secret, calendars: /calendars/.test(target) || /\.default/.test(target) });
+        } catch (e) { /* 読めないものは飛ばす */ }
+      }
+    });
+    return out;
+  }
+  // calendarView の結果（UTC）を、その日のローカル時刻の予定にする
+  function itemsFromCalendarView(values, api, date) {
+    const [y, m, d] = date.split("-").map(Number);
+    const dayStart = new Date(y, m - 1, d).getTime(), dayEnd = dayStart + 24 * 3600000;
+    const g = (o, a, b) => (o ? (o[a] !== undefined ? o[a] : o[b]) : undefined);
+    const toMs = (t) => { const s = String(g(t, "dateTime", "DateTime") || "").replace(/\.\d+$/, ""); return s ? Date.parse(/Z$|[+-]\d\d:\d\d$/.test(s) ? s : s + "Z") : NaN; };
+    const hm = (ms) => { const x = new Date(ms); return pad2(x.getHours()) + ":" + pad2(x.getMinutes()); };
+    const out = [];
+    (values || []).forEach(function (v) {
+      const title = String(g(v, "subject", "Subject") || "").trim() || "（件名なし）";
+      const allDay = !!g(v, "isAllDay", "IsAllDay");
+      const resp = g(g(v, "responseStatus", "ResponseStatus"), "response", "Response");
+      if (/declined/i.test(String(resp || ""))) return;               // 辞退した予定は入れない
+      const a = toMs(g(v, "start", "Start")), b = toMs(g(v, "end", "End"));
+      if (!allDay && (!(a < dayEnd) || !(b > dayStart))) return;
+      const s = Math.max(a, dayStart), e = Math.min(b, dayEnd);
+      const org = g(g(g(v, "organizer", "Organizer"), "emailAddress", "EmailAddress"), "name", "Name") || "";
+      const loc = g(g(v, "location", "Location"), "displayName", "DisplayName") || "";
+      out.push({
+        date, title, allDay, start: allDay ? "" : hm(s), end: allDay ? "" : (e >= dayEnd ? "24:00" : hm(e)),
+        minutes: allDay ? 0 : Math.round((e - s) / 60000), location: loc, organizer: org,
+        canceled: !!g(v, "isCancelled", "IsCancelled"), showAs: String(g(v, "showAs", "ShowAs") || ""), raw: title
+      });
+    });
+    return out;
+  }
+  function calendarViewUrl(api, date) {
+    const [y, m, d] = date.split("-").map(Number);
+    const from = new Date(y, m - 1, d).toISOString(), to = new Date(y, m - 1, d + 1).toISOString();
+    return api === "graph"
+      ? "https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=" + from + "&endDateTime=" + to + "&$top=200&$select=subject,start,end,isAllDay,isCancelled,showAs,organizer,location,responseStatus"
+      : "https://outlook.office.com/api/v2.0/me/calendarview?startDateTime=" + from + "&endDateTime=" + to + "&$top=200&$select=Subject,Start,End,IsAllDay,IsCancelled,ShowAs,Organizer,Location,ResponseStatus";
+  }
+
   // ---------- 日付 ----------
   const WD_JA = ["日", "月", "火", "水", "木", "金", "土"];
   const pad2 = (n) => String(n).padStart(2, "0");
@@ -323,11 +382,17 @@
   const needsReview = (ev) => !ev.isBreak && !ev.allDay && ["similar", "none"].some((s) => s === ev.catSource || s === ev.projSource);
 
   function buildEvents(labels, settings, learned, onlyDate) {
+    return finishEvents(labels.map(parseLabel), settings, learned, onlyDate);
+  }
+  // 自分の予定表（calendarView）から読んだ予定を同じ形にする
+  function buildEventsFromItems(items, settings, learned, onlyDate) {
+    return finishEvents(items, settings, learned, onlyDate);
+  }
+  function finishEvents(parsed, settings, learned, onlyDate) {
     const exclude = toMatchers(settings.excludeKeywords);
     const isBreak = toMatchers(settings.breakKeywords);
     const map = new Map();
-    for (const label of labels) {
-      const ev = parseLabel(label);
+    for (const ev of parsed) {
       if (!ev) continue;
       if (onlyDate && ev.date && ev.date !== onlyDate) continue;
       if (onlyDate && !ev.date) ev.date = onlyDate;
@@ -595,7 +660,8 @@
 
   global.NippoCore = {
     DEFAULT_SETTINGS, SHARED_KEYS, SAMPLE_LABELS, WD_JA,
-    scrapeOutlookPage, parseLabel, parseDateInLabel, buildEvents, repredict, groupLabelsByDate,
+    scrapeOutlookPage, parseLabel, parseDateInLabel, buildEvents, buildEventsFromItems, repredict, groupLabelsByDate,
+    readOwaTokens, itemsFromCalendarView, calendarViewUrl,
     matchRule, predict, learn, mergeLearned, normTitle, similarity, needsReview,
     computeDay, buildPayload, renderContent, toJSON, fillTemplate, projectCode,
     toMin, fromMin, formatClock, formatDuration, hoursStr,

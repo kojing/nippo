@@ -1,0 +1,551 @@
+/* 業務カウントダウン：データと計算（DOMを使わない。サイドパネルとバックグラウンドの両方で読む） */
+(function (g) {
+  "use strict";
+  const pad = (n) => String(n).padStart(2, "0");
+  const MIN = 60000;
+
+  function dateStr(t) { const d = new Date(t); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function toMin(hhmm) { const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || ""); return m ? +m[1] * 60 + +m[2] : null; }
+  function fromMin(m) { m = Math.round(m); return pad(Math.floor(m / 60)) + ":" + pad(((m % 60) + 60) % 60); }
+  function minOfDay(t) { const d = new Date(t); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; }
+  function atMin(date, min) { const [y, mo, d] = date.split("-").map(Number); return new Date(y, mo - 1, d).getTime() + Math.round(min * MIN); }
+  function clock(t) { return fromMin(Math.floor(minOfDay(t))); }
+  function dur(min) { min = Math.max(0, Math.round(min)); return Math.floor(min / 60) + ":" + pad(min % 60); }
+  function hours(min, unit) { const u = unit || 15; const r = Math.round(min / u) * u; return String(+(r / 60).toFixed(2)); }
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const WD = ["日", "月", "火", "水", "木", "金", "土"];
+  // 入力する区分（未入力は自動）。古い記録の misc（雑務）は作業として扱う
+  const KINDS = [
+    { k: "work", name: "作業" }, { k: "think", name: "検討" }, { k: "talk", name: "相談" }, { k: "meeting", name: "会議" }
+  ];
+  const KIND_LABEL = { work: "作業", think: "検討", talk: "相談", meeting: "会議", away: "離席", gap: "未入力" };
+  const kindOf = (k) => (k === "think" || k === "talk" || k === "meeting" || k === "away" || k === "break") ? k : "work";
+  function dateLabel(date) { const [y, m, d] = date.split("-").map(Number); return m + "/" + d + "（" + WD[new Date(y, m - 1, d).getDay()] + "）"; }
+
+  function defaults() {
+    return {
+      version: 1,
+      settings: {
+        start: "09:30", end: "18:30", lunch: true, lunchStart: "12:00", lunchEnd: "13:00",
+        pomo: false, focusMin: 25, logRoundMin: 5, viewPageId: "",
+        leaveFull: "全休、一日休、終日休、有給、有休、年休、休暇、代休、振休、特休", leaveAm: "午前休、午前半休、AM休", leavePm: "午後休、午後半休、PM休", workTypes: "プロジェクト業務、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
+      },
+      tasks: [],
+      days: {},
+      pomo: null,        // { phase: "focus"|"rest"|"focusDone"|"restDone", end, taskId }
+      idle: null,        // { since }
+      pendingAway: null  // { a, b }
+    };
+  }
+  function normalize(s) {
+    const d = defaults();
+    if (!s || typeof s !== "object") return d;
+    s.settings = Object.assign(d.settings, s.settings || {});
+    s.tasks = Array.isArray(s.tasks) ? s.tasks : d.tasks;
+    s.tasks.forEach((t) => { t.kind = kindOf(t.kind); });
+    s.days = s.days || {};
+    s.archive = s.archive || {};
+    s.meetingTypes = s.meetingTypes || {};
+    for (const k in s.days) s.days[k].plans = s.days[k].plans || [];
+    renameType(s, "チーム作業", "プロジェクト業務");
+    s.settings.pomo = false;   // ポモドーロはやめた（古い設定が残っていても使わない）
+    s.pomo = null;
+    return s;
+  }
+
+  // 種類の名前を変えた（チーム作業→プロジェクト業務）。記録・記憶・設定をまとめて置き換える
+  function renameType(s, from, to) {
+    if (!String(s.settings.workTypes || "").includes(from)) return;
+    s.settings.workTypes = String(s.settings.workTypes).split(from).join(to);
+    const kw = s.settings.typeKeywords || {};
+    if (kw[from] != null) { kw[to] = kw[from]; delete kw[from]; }
+    s.tasks.forEach((t) => { if (t.project === from) t.project = to; });
+    for (const k in s.meetingTypes) if (s.meetingTypes[k] === from) s.meetingTypes[k] = to;
+    for (const d in s.days) {
+      s.days[d].log.forEach((e) => { if (e.project === from) e.project = to; });
+      s.days[d].meetings.forEach((m) => { if (m.project === from) m.project = to; });
+    }
+  }
+  function day(state, date) {
+    if (!state.days[date]) {
+      const st = state.settings;
+      state.days[date] = {
+        start: st.start, end: st.end,
+        lunch: st.lunch ? { start: st.lunchStart, end: st.lunchEnd } : null,
+        meetings: [], log: [], plans: [], confirmed: true, fetchedAt: 0
+      };
+    }
+    return state.days[date];
+  }
+  function running(state, date) {
+    const d = state.days[date];
+    return d ? d.log.find((e) => e.b == null) || null : null;
+  }
+  function findRunning(state) {
+    for (const date of Object.keys(state.days).sort().reverse()) {
+      const r = running(state, date);
+      if (r) return { date, entry: r };
+    }
+    return null;
+  }
+
+  // ---------- 操作 ----------
+  // ログの時刻は丸める（既定5分）。開始は切り捨て（10:32→10:30）、止めたときは近い方
+  function logUnit(state) { return Math.max(1, +state.settings.logRoundMin || 5) * MIN; }
+  function floorTs(state, t) { const u = logUnit(state); return Math.floor(t / u) * u; }
+  function nearTs(state, t) { const u = logUnit(state); return Math.round(t / u) * u; }
+  function stop(state, now, at) {
+    const r = findRunning(state);
+    if (!r) return null;
+    let b = at != null ? at : nearTs(state, now);
+    if (at == null && b <= r.entry.a) b = r.entry.a + logUnit(state);   // 止めるだけのときは最低1単位残す
+    r.entry.b = b;
+    if (r.entry.b - r.entry.a < MIN) state.days[r.date].log = state.days[r.date].log.filter((e) => e !== r.entry);
+    if (state.pomo && state.pomo.phase === "focus") state.pomo = null;
+    return r.entry;
+  }
+  function start(state, task, now, opts) {
+    let a = floorTs(state, now);
+    const run = findRunning(state);
+    if (run) stop(state, now, Math.max(a, run.entry.a));          // 切り替え：前の作業はこの開始時刻で終わる
+    const date = dateStr(now);
+    const d = day(state, date);
+    // 直前に止めた作業の終わり（切り上がっていることがある）と重ならないように
+    const lastEnd = d.log.reduce((m, e) => (e.b != null && e.b <= now + logUnit(state) && e.b > m ? e.b : m), 0);
+    if (lastEnd > a) a = lastEnd;
+    d.confirmed = true;
+    // 同じ作業にすぐ戻ったら、前の記録をつなげて続ける
+    const prev = d.log.find((e) => e.b === a && (task.id ? e.taskId === task.id : e.name === task.name));
+    if (prev) { prev.b = null; if (task.id) { const t = state.tasks.find((x) => x.id === task.id); if (t) t.last = now; } return prev; }
+    const kind = kindOf(task.kind);
+    const e = { id: uid(), kind, taskId: task.id || null, name: task.name, project: task.project || "", a, b: null };
+    d.log.push(e);
+    if (task.id) { const t = state.tasks.find((x) => x.id === task.id); if (t) t.last = now; }
+    return e;
+  }
+  // 自動で止める：終業時刻、または登録済みの会議（出なかった印のないもの）が始まったら、その時刻で今の作業を終える
+  function autoStop(state, now) {
+    const r = findRunning(state);
+    if (!r) return null;
+    const d = state.days[r.date];
+    const cuts = [];
+    const endAt = atMin(r.date, toMin(d.end));
+    if (endAt > r.entry.a) cuts.push({ at: endAt, reason: "end" });
+    d.meetings.forEach((m) => {
+      if (m.skip || m.allDay || m.isBreak || toMin(m.start) == null) return;
+      const at = atMin(r.date, toMin(m.start));
+      if (at > r.entry.a) cuts.push({ at, reason: "meeting", title: m.title });
+    });
+    const plan = r.entry.planId && (d.plans || []).find((p) => p.id === r.entry.planId);
+    if (plan) { const at = atMin(r.date, toMin(plan.end)); if (at > r.entry.a) cuts.push({ at, reason: "plan" }); }
+    const hit = cuts.filter((c) => c.at <= now).sort((a, b) => a.at - b.at)[0];
+    if (!hit) return null;
+    const name = r.entry.name;
+    stop(state, now, hit.at);
+    return Object.assign({ name }, hit);
+  }
+  // 予約（事前に時間を決めた作業・検討）：開始時刻になったら、その時刻から計測を始める
+  function autoPlan(state, now) {
+    const date = dateStr(now);
+    const d = state.days[date];
+    if (!d || !d.plans) return null;
+    const nowMin = minOfDay(now);
+    const p = d.plans.filter((x) => !x.started && toMin(x.start) <= nowMin && nowMin < toMin(x.end))
+      .sort((a, b) => toMin(a.start) - toMin(b.start))[0];
+    if (!p) return null;
+    p.started = true;
+    const at = atMin(date, toMin(p.start));
+    const t = p.taskId && state.tasks.find((x) => x.id === p.taskId);
+    const e = start(state, { id: t ? t.id : null, name: p.name, kind: p.kind, project: p.project }, Math.max(at, now - 60 * MIN) === at ? at : now);
+    e.planId = p.id;
+    return p;
+  }
+  function savePlan(state, date, plan) {
+    const d = day(state, date);
+    d.plans = d.plans || [];
+    const t = addTask(state, plan.name, plan.project, plan.kind);
+    const p = Object.assign({ id: uid(), started: false }, plan, { taskId: t ? t.id : null });
+    const i = d.plans.findIndex((x) => x.id === p.id);
+    if (i >= 0) d.plans[i] = p; else d.plans.push(p);
+    d.plans.sort((a, b) => toMin(a.start) - toMin(b.start));
+    return p;
+  }
+  function deletePlan(state, date, id) { const d = day(state, date); d.plans = (d.plans || []).filter((x) => x.id !== id); }
+  // ---------- Outlookのお昼・休み（一日休・午前休・午後休） ----------
+  const words = (s) => String(s || "").split(/[、,\n]+/).map((x) => x.trim()).filter(Boolean);
+  function classifyLeave(state, title) {
+    const st = state.settings, t = String(title || "");
+    if (words(st.leaveAm).some((w) => t.includes(w))) return "am";
+    if (words(st.leavePm).some((w) => t.includes(w))) return "pm";
+    if (words(st.leaveFull).some((w) => t.includes(w))) return /午前|AM/i.test(t) ? "am" : /午後|PM/i.test(t) ? "pm" : "full";
+    return "";
+  }
+  const isLunchEvent = (e) => !!e.isBreak || /昼休|お昼|ランチ|lunch/i.test(e.title || "");
+  // お昼の予定はその日の昼休みに、休みの予定は勤務時間に反映し、残りの予定を返す。
+  // 勤務時間を手で変えた日（manual）は勤務時間を変えない
+  function applyDayEvents(state, date, events) {
+    const d = day(state, date);
+    if (d.baseStart == null) { d.baseStart = d.start; d.baseEnd = d.end; }
+    let lunch = null;
+    const leaves = [], rest = [];
+    for (const e of events) {
+      if (e.canceled) continue;
+      const lk = classifyLeave(state, e.title);
+      if (lk) { leaves.push({ kind: lk, e }); continue; }
+      if (!e.allDay && e.start && e.end && isLunchEvent(e)) { if (!lunch) lunch = e; continue; }
+      rest.push(e);
+    }
+    if (d.manual) return rest;
+    if (lunch) d.lunch = { start: lunch.start, end: lunch.end, outlook: true };
+    d.start = d.baseStart; d.end = d.baseEnd; d.leave = null;
+    if (leaves.length) {
+      const ks = leaves.map((x) => x.kind);
+      const kind = ks.includes("full") || (ks.includes("am") && ks.includes("pm")) ? "full" : ks[0];
+      const e = leaves.find((x) => x.kind === kind || kind === "full").e;
+      d.leave = { kind, title: e.title };
+      const ls = d.lunch ? d.lunch.start : "12:00", le = d.lunch ? d.lunch.end : "13:00";
+      if (kind === "full") d.end = d.start;                                     // 働く時間なし
+      else if (kind === "am") d.start = !e.allDay && e.end && toMin(e.end) > toMin(d.start) ? (toMin(e.end) >= toMin(ls) ? (toMin(e.end) <= toMin(le) ? le : e.end) : e.end) : le;
+      else if (kind === "pm") d.end = !e.allDay && e.start && toMin(e.start) < toMin(d.end) ? (toMin(e.start) >= toMin(ls) && toMin(e.start) <= toMin(le) ? ls : e.start) : ls;
+    }
+    return rest;
+  }
+  const LEAVE_LABEL = { full: "お休み", am: "午前休", pm: "午後休" };
+
+  // 終業時刻を過ぎているか（今日の作業を始めてよいか）
+  function afterEnd(state, now) {
+    const date = dateStr(now);
+    const d = day(state, date);
+    return now >= atMin(date, toMin(d.end));
+  }
+  // 終業時刻を延ばす候補（いまから30分・1時間・2時間。15分単位に切り上げ）
+  function extendOptions(now) {
+    const m = minOfDay(now);
+    return [30, 60, 120].map((x) => Math.min(24 * 60 - 1, Math.ceil((m + x) / 15) * 15)).map(fromMin);
+  }
+  function addTask(state, name, project, kind) {
+    name = String(name || "").trim();
+    if (!name) return null;
+    const hit = state.tasks.find((t) => t.name === name);
+    if (hit) return hit;
+    const t = { id: uid(), name, project: project || typeByKeyword(state, name) || defaultType(state), kind: kindOf(kind), pinned: false, last: Date.now() };
+    state.tasks.push(t);
+    return t;
+  }
+  function sortedTasks(state) {
+    return state.tasks.slice().sort((a, b) => (b.pinned - a.pinned) || (b.last - a.last));
+  }
+  // 離席：実行中の作業を [a, b) で切って、間を離席にし、b から同じ作業を続ける
+  function markAway(state, a, b, asKind) {
+    a = nearTs(state, a); b = nearTs(state, b);
+    if (b <= a) return;
+    const r = findRunning(state);
+    const date = dateStr(a);
+    const d = day(state, date);
+    if (r && r.entry.a < a) {
+      const cont = Object.assign({}, r.entry, { id: uid(), a: b, b: null });
+      r.entry.b = a;
+      d.log.push({ id: uid(), kind: asKind || "away", taskId: null, name: asKind === "break" ? "休憩" : "離席", project: "", a, b });
+      state.days[dateStr(b)] = state.days[dateStr(b)] || day(state, dateStr(b));
+      day(state, dateStr(b)).log.push(cont);
+    } else {
+      d.log.push({ id: uid(), kind: asKind || "away", taskId: null, name: asKind === "break" ? "休憩" : "離席", project: "", a, b });
+    }
+    sortLog(d);
+  }
+  function sortLog(d) { d.log.sort((x, y) => x.a - y.a); }
+  function findEntry(state, id) {
+    for (const date in state.days) { const e = state.days[date].log.find((x) => x.id === id); if (e) return { date, entry: e }; }
+    return null;
+  }
+  function updateEntry(state, id, patch) {
+    const f = findEntry(state, id);
+    if (!f) return;
+    Object.assign(f.entry, patch);
+    if (f.entry.b != null && f.entry.b <= f.entry.a) f.entry.b = f.entry.a + MIN;
+    sortLog(state.days[f.date]);
+  }
+  function deleteEntry(state, id) {
+    const f = findEntry(state, id);
+    if (f) state.days[f.date].log = state.days[f.date].log.filter((e) => e.id !== id);
+  }
+  function splitEntry(state, id, at, now) {
+    const f = findEntry(state, id);
+    if (!f) return null;
+    const e = f.entry, end = e.b == null ? (now || Date.now()) : e.b;
+    if (!(at > e.a + MIN && at < end - MIN)) return null;
+    const second = Object.assign({}, e, { id: uid(), a: at });
+    e.b = at;
+    state.days[f.date].log.push(second);
+    sortLog(state.days[f.date]);
+    return second;
+  }
+  function assignGap(state, date, a, b, task) {
+    const d = day(state, date);
+    a = nearTs(state, a); b = nearTs(state, b);
+    if (b <= a) return;
+    d.log.push({ id: uid(), kind: kindOf(task.kind), taskId: task.id || null, name: task.name, project: task.project || "", a, b });
+    sortLog(d);
+  }
+  function applyEntryTask(state, id, task) {
+    updateEntry(state, id, { kind: kindOf(task.kind), taskId: task.id || null, name: task.name, project: task.project || "" });
+  }
+
+  // 区分を変える。作業の候補にも覚えさせ、次からその区分で始まるようにする
+  function setEntryKind(state, id, kind) {
+    const f = findEntry(state, id);
+    if (!f) return;
+    f.entry.kind = kindOf(kind);
+    const t = f.entry.taskId && state.tasks.find((x) => x.id === f.entry.taskId);
+    if (t) t.kind = kindOf(kind);
+  }
+
+  // ---------- 業務の種類（チーム作業・DRE・NRE） ----------
+  function workTypes(state) { return String(state.settings.workTypes || "").split(/[、,\n]+/).map((x) => x.trim()).filter(Boolean); }
+  function defaultType(state) { return workTypes(state)[0] || ""; }
+  function typeOf(state, p) { const ts = workTypes(state); return ts.includes(p) ? p : defaultType(state); }
+  // 定例など回ごとに番号や日付が付く会議も同じものとして覚えるための名前
+  function meetingKey(title) {
+    return String(title || "")
+      .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+      .replace(/第\s*\d+\s*回/g, "")
+      .replace(/\d+\s*月\s*\d+\s*日?/g, "")
+      .replace(/(vol|no|#)\.?\s*\d+/gi, "")
+      .replace(/\d{1,4}\s*[\/\-.年]\s*\d{1,2}(\s*[\/\-.月]\s*\d{1,2}\s*日?)?/g, "")
+      .replace(/\d+/g, "")
+      .replace(/[\s　【】\[\]（）()「」『』<>＜＞・:：\-_~〜]+/g, "")
+      .toLowerCase() || String(title || "");
+  }
+  // 特定の文字が入っていたら自動で振り分ける（設定の「自動で入れる文字」）
+  function typeByKeyword(state, title) {
+    const kw = state.settings.typeKeywords || {};
+    const t = String(title || "").toLowerCase();
+    for (const type of workTypes(state)) {
+      const words = String(kw[type] || "").split(/[、,\n]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+      if (words.some((w) => t.includes(w))) return type;
+    }
+    return "";
+  }
+  // 会議の種類：覚えたもの ＞ 特定の文字 ＞ 既定
+  function guessMeetingType(state, title) {
+    const mem = state.meetingTypes || {};
+    const ts = workTypes(state);
+    const v = mem[meetingKey(title)] || mem[title];
+    return ts.includes(v) ? v : (typeByKeyword(state, title) || defaultType(state));
+  }
+  function shortType(t) { const m = /[（(]([^）)]+)[）)]/.exec(t || ""); return m ? m[1] : t; }
+  function setEntryType(state, id, type) {
+    const f = findEntry(state, id);
+    if (!f) return;
+    f.entry.project = type;
+    const t = f.entry.taskId && state.tasks.find((x) => x.id === f.entry.taskId);
+    if (t) t.project = type;
+  }
+  function setMeetingType(state, date, id, type) {
+    const m = day(state, date).meetings.find((x) => x.id === id);
+    if (!m) return;
+    m.project = type;
+    state.meetingTypes = state.meetingTypes || {};
+    if (meetingKey(m.title) !== m.title) delete state.meetingTypes[m.title];
+    state.meetingTypes[meetingKey(m.title)] = type;
+    // 同じ日の同じ会議（定例の別の回など）もそろえる
+    day(state, date).meetings.forEach((x) => { if (meetingKey(x.title) === meetingKey(m.title)) x.project = type; });
+  }
+  // 日報サイトに貼る文章（種類ごと）。会議だけ時間を付ける
+  function nippoReport(state, date, type, now) {
+    const sm = summary(state, date, now);
+    const u = +state.settings.roundMin || 15;
+    const its = sm.items.filter((x) => typeOf(state, x.project) === type && x.minutes >= 1);
+    const sec = (kind) => its.filter((x) => x.kind === kind);
+    const h = (min) => String(+(Math.max(u, Math.round(min / u) * u) / 60).toFixed(2));
+    const lines = [];
+    lines.push("■会議"); sec("meeting").forEach((x) => lines.push("　●" + x.name + "（" + h(x.minutes) + "ｈ）"));
+    lines.push("■検討"); sec("think").forEach((x) => lines.push("　●" + x.name));
+    lines.push("■作業"); sec("work").forEach((x) => lines.push("　●" + x.name));
+    lines.push("■相談"); sec("talk").forEach((x) => lines.push("　●" + x.name));
+    lines.push("■その他");
+    return { text: lines.join("\n"), count: its.length, minutes: its.reduce((a, x) => a + x.minutes, 0) };
+  }
+
+  // ---------- 計算 ----------
+  // 1分ごとに「何をしていたか」を決める。優先：休憩・離席の記録 ＞ 会議（出席）＞ 作業の記録 ＞ 昼休み ＞ 未入力
+  function resolve(state, date, now) {
+    const d = day(state, date);
+    const s = state.settings;
+    const ws = toMin(d.start), we = toMin(d.end);
+    const nowMin = dateStr(now) === date ? minOfDay(now) : (date < dateStr(now) ? 24 * 60 : 0);
+    const logs = d.log.map((e) => ({ e, a: minOfDay(e.a), b: e.b == null ? nowMin : (dateStr(e.b) === date ? minOfDay(e.b) : 24 * 60) }));
+    const meets = d.meetings.filter((m) => !m.skip && !m.allDay).map((m) => ({ m, a: toMin(m.start), b: toMin(m.end) || 24 * 60 }))
+      .filter((x) => x.a != null);
+    const lunch = d.lunch ? { a: toMin(d.lunch.start), b: toMin(d.lunch.end) } : null;
+    const plans = (d.plans || []).map((p) => ({ p, a: toMin(p.start), b: toMin(p.end) })).filter((x) => x.a != null && x.b > x.a);
+    let lo = ws, hi = we;
+    logs.forEach((x) => { lo = Math.min(lo, Math.floor(x.a)); hi = Math.max(hi, Math.ceil(x.b)); });
+    const segs = [];
+    let cur = null;
+    for (let m = lo; m < hi; m++) {
+      const c = m + 0.5;
+      let label = null;
+      const ex = logs.filter((x) => x.a <= c && c < x.b);
+      const hard = ex.find((x) => x.e.kind === "break" || x.e.kind === "away");
+      const meet = meets.filter((x) => x.a <= c && c < x.b).sort((p, q) => (p.b - p.a) - (q.b - q.a))[0];
+      if (hard) label = { type: hard.e.kind, name: hard.e.name, ref: hard.e.id };
+      else if (meet && !meet.m.isBreak) label = { type: "meeting", name: meet.m.title, ref: meet.m.id, project: meet.m.project || "" };
+      else if (ex.length) { const x = ex[ex.length - 1]; label = { type: kindOf(x.e.kind), name: x.e.name, ref: x.e.id, project: x.e.project }; }
+      else if (c >= nowMin && plans.some((x) => x.a <= c && c < x.b)) {
+        const x = plans.filter((q) => q.a <= c && c < q.b)[0];
+        label = { type: "plan", name: x.p.name, ref: x.p.id, kind: x.p.kind, project: x.p.project };
+      }
+      else if ((meet && meet.m.isBreak) || (lunch && lunch.a <= c && c < lunch.b)) label = { type: "lunch", name: "昼休み", ref: meet ? meet.m.id : "lunch" };
+      else if (m < ws || m >= we) label = { type: "off", name: "", ref: "" };
+      else if (c < nowMin) label = { type: "gap", name: "未入力", ref: "" };
+      else label = { type: "free", name: "", ref: "" };
+      const future = c >= nowMin;
+      const key = label.type + "|" + label.ref + "|" + future;
+      if (cur && cur.key === key) cur.b = m + 1;
+      else { cur = Object.assign({ key, a: m, b: m + 1, future }, label); segs.push(cur); }
+    }
+    return { segs: segs.filter((x) => x.type !== "off"), lo, hi, ws, we, nowMin };
+  }
+
+  const WORKED = ["work", "think", "talk", "meeting"];
+  function summary(state, date, now) {
+    const r = resolve(state, date, now);
+    const d = day(state, date);
+    const totals = { work: 0, think: 0, talk: 0, meeting: 0, break: 0, away: 0, lunch: 0, gap: 0, free: 0 };
+    const byName = new Map();
+    let futureMeeting = 0, futureLunch = 0;
+    for (const x of r.segs) {
+      const len = x.b - x.a;
+      if (x.future) {
+        if (x.type === "meeting" && x.a < r.we) futureMeeting += Math.min(x.b, r.we) - x.a;
+        if (x.type === "lunch" && x.a < r.we) futureLunch += Math.min(x.b, r.we) - x.a;
+        continue;
+      }
+      totals[x.type] = (totals[x.type] || 0) + len;
+      if (WORKED.includes(x.type)) {
+        const k = x.type + "|" + x.name + "|" + (x.project || "");
+        const o = byName.get(k) || { kind: x.type, name: x.name, project: x.project || "", minutes: 0 };
+        o.minutes += len;
+        byName.set(k, o);
+      }
+    }
+    const untilEnd = Math.max(0, r.we - r.nowMin);
+    const usable = Math.max(0, untilEnd - futureMeeting - futureLunch);
+    const next = d.meetings.filter((m) => !m.skip && !m.allDay && !m.isBreak && toMin(m.start) >= r.nowMin)
+      .sort((a, b) => toMin(a.start) - toMin(b.start))[0] || null;
+    const gaps = r.segs.filter((x) => x.type === "gap" && x.b - x.a >= (+state.settings.gapMin || 0));
+    return {
+      r, totals, items: [...byName.values()], untilEnd, usable, futureMeeting, futureLunch, next,
+      nextIn: next ? toMin(next.start) - r.nowMin : null, gaps,
+      worked: totals.work + totals.think + totals.talk + totals.meeting, afterEnd: r.nowMin >= r.we, beforeStart: r.nowMin < r.ws
+    };
+  }
+
+  // 日報用：予定と作業を1つのリストに（時間は丸めた h）
+  function nippoText(state, date, now) {
+    const sm = summary(state, date, now);
+    const u = +state.settings.roundMin || 15;
+    const lines = sm.items.filter((x) => x.minutes >= u / 2).sort((a, b) => b.minutes - a.minutes)
+      .map((x) => "・" + x.name + (x.kind === "work" || x.name.includes(KIND_LABEL[x.kind]) ? "" : "（" + KIND_LABEL[x.kind] + "）") + " " + hours(x.minutes, u) + "h");
+    const d = day(state, date);
+    const head = dateLabel(date) + " " + d.start + "〜" + d.end;
+    const foot = sm.totals.gap >= u / 2 ? ["", "※未入力 " + hours(sm.totals.gap, u) + "h"] : [];
+    return [head].concat(lines, foot).join("\n");
+  }
+
+  // 会議（日報アシスタントの buildEvents の結果）を取り込む。手で付けた欠席・時刻の修正は残す
+  // fromMin を渡すと、その時刻より前に始まる会議はそのままにして、それ以降だけを同期する
+  function mergeMeetings(state, date, events, fromMin) {
+    const d = day(state, date);
+    const key = (title, start) => title + "|" + start;
+    const valid = events.filter((e) => !e.canceled && !e.allDay && e.start && e.end);
+    const incremental = fromMin != null && d.fetchedAt;
+    const kept = incremental ? d.meetings.filter((m) => toMin(m.start) < fromMin) : [];
+    const keptKeys = new Set(kept.map((m) => key(m.title, m.origStart)));
+    const oldFuture = incremental ? d.meetings.filter((m) => toMin(m.start) >= fromMin) : d.meetings;
+    const old = new Map(d.meetings.map((m) => [key(m.title, m.origStart), m]));
+    const seenKeys = new Set();   // 同じ予定が2回読まれても1つにする
+    const incoming = valid.filter((e) => {
+      const k = key(e.title, e.start);
+      if (seenKeys.has(k)) return false;
+      seenKeys.add(k);
+      return (!incremental || toMin(e.start) >= fromMin) && !keptKeys.has(k);
+    });
+    const used = new Set();
+    let added = 0, changed = 0;
+    const next = incoming.map((e) => {
+      const prev = old.get(key(e.title, e.start));
+      const m = {
+        id: uid(), title: e.title, start: e.start, end: e.end, origStart: e.start, origEnd: e.end, isBreak: !!e.isBreak,
+        project: guessMeetingType(state, e.title), category: e.category || "", skip: false
+      };
+      if (!prev) { added++; return m; }
+      used.add(prev);
+      const editedS = prev.start !== prev.origStart, editedE = prev.origEnd ? prev.end !== prev.origEnd : false;
+      if (prev.origEnd && prev.origEnd !== e.end) changed++;
+      return Object.assign(m, { id: prev.id, skip: prev.skip, project: m.project, start: editedS ? prev.start : e.start, end: editedE ? prev.end : e.end });
+    });
+    const removed = oldFuture.filter((m) => !used.has(m)).length;
+    d.meetings = kept.concat(next).sort((a, b) => toMin(a.start) - toMin(b.start));
+    d.fetchedAt = Date.now();
+    return { added, changed, removed, incremental: !!incremental };
+  }
+
+  // ---------- 記録の保管（ローカル14日・それより前はConfluenceへ） ----------
+  const KEEP_DAYS = 14;
+  function addDays(date, n) { const [y, m, d] = date.split("-").map(Number); return dateStr(new Date(y, m - 1, d + n).getTime()); }
+  const KIND = { work: "w", think: "k", talk: "s", meeting: "m" };
+  // 1日分を小さくまとめる（Confluenceに送る形）
+  function compactDay(state, date) {
+    const d = state.days[date];
+    const sm = summary(state, date, atMin(date, 24 * 60 - 1));
+    const t = sm.totals;
+    return {
+      s: d.start, e: d.end,
+      t: { w: t.work, k: t.think, s: t.talk, m: t.meeting, a: t.away, g: t.gap },
+      i: sm.items.filter((x) => x.minutes >= 1).map((x) => [x.name, KIND[x.kind] || "w", x.project || "", Math.round(x.minutes)])
+    };
+  }
+  function hasData(d) { return d && (d.log.length || d.meetings.length); }
+  // 終わった日をまとめて archive に入れ、14日より前の細かい記録を消す（未送信のまとめは残す）
+  function housekeep(state, now) {
+    const today = dateStr(now);
+    const oldest = addDays(today, -(KEEP_DAYS - 1));
+    state.archive = state.archive || {};
+    for (const date of Object.keys(state.days)) {
+      const d = state.days[date];
+      if (date < today && hasData(d) && !findRunningIn(d)) {
+        const c = compactDay(state, date);
+        const h = JSON.stringify(c);
+        const a = state.archive[date];
+        if (!a || a.h !== h) state.archive[date] = { c, h, sent: a && a.sent === h ? h : "" };
+      }
+      if (date < oldest && !findRunningIn(d)) delete state.days[date];
+    }
+    for (const date of Object.keys(state.archive)) {
+      const a = state.archive[date];
+      if (date < oldest && a.sent === a.h) delete state.archive[date];
+    }
+  }
+  function findRunningIn(d) { return d.log.some((e) => e.b == null); }
+  // 未送信の日を月ごとに
+  function pendingByMonth(state) {
+    const out = {};
+    for (const date of Object.keys(state.archive || {})) {
+      const a = state.archive[date];
+      if (a.sent !== a.h) (out[date.slice(0, 7)] = out[date.slice(0, 7)] || {})[date] = a.c;
+    }
+    return out;
+  }
+  function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
+
+  g.NippoTimer = {
+    MIN, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
+    workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
+    findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,
+    resolve, summary, nippoText, mergeMeetings,
+    KEEP_DAYS, addDays, compactDay, housekeep, pendingByMonth, markSent
+  };
+})(globalThis);
