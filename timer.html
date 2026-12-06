@@ -46,23 +46,16 @@
 
     <section id="prompts"></section>
 
-    <section class="now" id="nowCard">
-      <span class="now-dot"></span>
-      <div class="grow">
-        <div class="now-name" id="nName"></div>
-        <div class="pomo" id="pomoBar" hidden><i id="pomoFill"></i></div>
-      </div>
-      <b class="now-time" id="nTime"></b>
-      <button id="nStop">止める</button>
-    </section>
-
-    <section class="tasks">
+    <section class="ctl" id="nowCard">
       <div class="picker" id="picker">
-        <input type="text" id="pick" placeholder="作業を選ぶ・入力する" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pickList">
+        <span class="now-dot" aria-hidden="true"></span>
+        <div class="cur"><span class="now-name" id="nName"></span><b class="now-time" id="nTime"></b></div>
+        <input type="text" id="pick" placeholder="作業を選ぶ・入力する" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pickList" aria-label="作業を選ぶ・入力する">
         <button type="button" id="pickToggle" class="pick-toggle" aria-label="作業の候補を開く">▾</button>
+        <div class="pomo" id="pomoBar" hidden><i id="pomoFill"></i></div>
         <ul id="pickList" class="pick-list" role="listbox" hidden></ul>
       </div>
-      <button type="button" id="breakBtn" class="break-btn">休憩</button>
+      <button type="button" id="nStop" class="stop" aria-label="止める" title="止める"><span></span></button>
     </section>
 
     <details class="logbox" id="logBox">

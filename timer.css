@@ -31,17 +31,6 @@ label.inline { display: flex; gap: 6px; align-items: center; margin: 2px 0; colo
 .prompt .chips button { background: var(--bg); }
 #prompts:empty { display: none; }
 
-.now { display: flex; align-items: center; gap: 10px; padding: 4px 2px; }
-.now-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c-work); flex: none; animation: pulse 2s ease-in-out infinite; }
-.now.idle .now-dot { background: var(--c-gap); animation: none; }
-.now.idle .now-name { color: var(--c-gap); font-weight: 400; }
-@keyframes pulse { 50% { opacity: .35; } }
-.now .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.now-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.now-time { font-size: 16px; font-variant-numeric: tabular-nums; }
-.pomo { height: 3px; background: var(--surface); border-radius: 2px; overflow: hidden; }
-.pomo i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .5s linear; }
-.pomo.rest i { background: var(--c-break); }
 
 .sec-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; font-weight: 600; }
 .task-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -101,13 +90,33 @@ label.inline { display: flex; gap: 6px; align-items: center; margin: 2px 0; colo
 .sheet .chips button.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .sheet .row-end { display: flex; gap: 6px; justify-content: space-between; flex-wrap: wrap; }
 .sheet .danger { color: var(--c-gap); }
-.tasks { display: flex; gap: 6px; align-items: stretch; }
-.picker { position: relative; flex: 1; display: flex; }
-.picker input { flex: 1; padding: 10px 36px 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
-.picker input:focus { border-color: var(--accent); outline: none; }
-.pick-toggle { position: absolute; right: 2px; top: 2px; bottom: 2px; border: 0; background: none; color: var(--muted); padding: 0 10px; }
-.pick-list { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.15); max-height: 300px; overflow: auto; }
-.opt { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 10px; border-radius: 6px; cursor: pointer; }
+
+.ctl { display: flex; gap: 6px; align-items: stretch; }
+.picker { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; border: 1px solid var(--accent); border-radius: 10px; background: var(--bg); }
+.picker.idle { border-color: var(--c-gap); border-style: dashed; }
+.picker:focus-within { border-style: solid; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+.now-dot { width: 10px; height: 10px; margin-left: 12px; border-radius: 50%; background: var(--c-work); flex: none; animation: pulse 2s ease-in-out infinite; }
+.picker.brk .now-dot { background: var(--c-break); }
+.picker.idle .now-dot { background: var(--c-gap); animation: none; }
+@keyframes pulse { 50% { opacity: .35; } }
+.picker input { position: absolute; inset: 0; width: 100%; padding: 0 36px 0 30px; border: 0; border-radius: 10px; background: transparent; color: transparent; font: inherit; font-size: 14px; cursor: pointer; }
+.picker input::placeholder { color: transparent; }
+.picker input:focus { outline: none; color: var(--fg); cursor: text; background: var(--bg); }
+.picker input:focus::placeholder { color: var(--muted); }
+.cur { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 12px 34px 12px 8px; pointer-events: none; }
+.now-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker.idle .now-name { color: var(--c-gap); font-weight: 400; font-size: 14px; }
+.now-time { font-size: 16px; font-variant-numeric: tabular-nums; }
+.pick-toggle { position: absolute; right: 2px; top: 2px; bottom: 2px; border: 0; background: none; color: var(--muted); padding: 0 10px; z-index: 2; }
+.pomo { position: absolute; left: 10px; right: 10px; bottom: 3px; height: 3px; background: var(--surface); border-radius: 2px; overflow: hidden; pointer-events: none; }
+.pomo i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .5s linear; }
+.pomo.rest i { background: var(--c-break); }
+.picker:focus-within .pomo { display: none; }
+.stop { width: 48px; flex: none; border-radius: 10px; display: grid; place-items: center; border-color: var(--line); }
+.stop span { width: 14px; height: 14px; border-radius: 3px; background: var(--fg); }
+.stop:hover span { background: var(--c-gap); }
+.pick-list { position: absolute; z-index: 5; left: -1px; right: -1px; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.15); max-height: 320px; overflow: auto; }
+.opt { display: flex; align-items: center; gap: 8px; padding: 9px 8px 9px 10px; border-radius: 6px; cursor: pointer; }
 .opt.hi { background: var(--surface); }
 .opt .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opt .sp { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -115,9 +124,8 @@ label.inline { display: flex; gap: 6px; align-items: center; margin: 2px 0; colo
 .opt.on .nm { font-weight: 600; }
 .opt.misc .nm::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--c-misc); margin-right: 6px; vertical-align: 2px; }
 .opt.create .nm { color: var(--accent); }
+.opt.brk { border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; margin-top: 2px; color: var(--muted); }
 .opt.empty { color: var(--muted); cursor: default; }
 .opt .del { border: 0; background: none; color: var(--muted); padding: 2px 6px; font-size: 13px; }
 .opt .del:hover { color: var(--c-gap); }
 .opt .del.armed { background: var(--c-gap); color: #fff; border-radius: 4px; }
-.break-btn { padding: 0 14px; border-radius: 8px; background: var(--surface); border-color: transparent; color: var(--muted); }
-.break-btn.on { background: var(--c-break); color: var(--fg); }

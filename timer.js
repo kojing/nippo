@@ -78,6 +78,7 @@
     const opts = T.sortedTasks(S).filter((t) => !q || t.name.toLowerCase().includes(q))
       .map((t) => ({ t, spent: spent.get(t.name) || 0, on: !!(run && run.entry.taskId === t.id) }));
     if (q && !S.tasks.some((t) => t.name.toLowerCase() === q)) opts.push({ create: pick.value.trim() });
+    if (!q || "休憩".includes(q)) opts.push({ brk: true, on: !!(run && run.entry.kind === "break") });
     return opts;
   }
   function openList() {
@@ -86,6 +87,7 @@
     list.replaceChildren(...(opts.length ? opts.map((o, i) => {
       const down = (e) => { e.preventDefault(); choose(o); };
       if (o.create) return el("li", { class: "opt create" + (i === hi ? " hi" : ""), role: "option", onmousedown: down }, [el("span", { class: "nm", text: "「" + o.create + "」を始める" })]);
+      if (o.brk) return el("li", { class: "opt brk" + (i === hi ? " hi" : "") + (o.on ? " on" : ""), role: "option", onmousedown: down }, [el("span", { class: "nm", text: "休憩" }), el("span", { class: "sp", text: o.on ? "休憩中" : "" })]);
       const isArmed = armed === o.t.id;
       return el("li", { class: "opt" + (i === hi ? " hi" : "") + (o.on ? " on" : "") + (o.t.kind === "misc" ? " misc" : ""), role: "option", onmousedown: down }, [
         el("span", { class: "nm", text: o.t.name }),
@@ -99,7 +101,8 @@
   }
   function closeList() { list.hidden = true; armed = null; pick.setAttribute("aria-expanded", "false"); }
   function choose(o) {
-    if (o.create) mut((s) => T.start(s, T.addTask(s, o.create), env.now()));
+    if (o.brk) startBreak();
+    else if (o.create) mut((s) => T.start(s, T.addTask(s, o.create), env.now()));
     else if (!o.on) startTask(o.t);
     pick.value = ""; hi = 0; closeList(); pick.blur();
   }
@@ -122,11 +125,10 @@
     else if (e.key === "Escape") { closeList(); pick.blur(); }
   });
   $("pickToggle").onmousedown = (e) => { e.preventDefault(); if (list.hidden) pick.focus(); else { closeList(); pick.blur(); } };
-  $("breakBtn").onclick = startBreak;
 
   function renderTasks() {
     const run = T.findRunning(S);
-    $("breakBtn").classList.toggle("on", !!(run && run.entry.kind === "break"));
+    $("picker").classList.toggle("brk", !!(run && run.entry.kind === "break"));
     if (!list.hidden) openList();
   }
 
@@ -161,7 +163,7 @@
   function renderNow() {
     const now = env.now();
     const run = T.findRunning(S);
-    $("nowCard").classList.toggle("idle", !run);
+    $("picker").classList.toggle("idle", !run);
     if (run) {
       $("nName").textContent = run.entry.name;
       $("nTime").textContent = T.dur((now - run.entry.a) / T.MIN);
