@@ -1,5 +1,5 @@
 <!-- 業務カウントダウンの振り返り（Confluence の HTML マクロに貼る）
-     このページの Content Properties（nippo.timer.<ユーザー>.<YYYY-MM>.N）を読み、月ごと・3か月ごとに時間の使い方を表示する。
+     このページの Content Properties（nippo.timer.<ユーザー>.<YYYY-MM>.N）を読み、区分ごとの比率を期間で絞って表示する。
      別のページのデータを見るときは data-page-id にページIDを入れる -->
 <div id="nippo-timer-report" data-page-id=""></div>
 <script>
@@ -9,53 +9,52 @@
   if (!host || host.shadowRoot) return;
   var root = host.attachShadow({ mode: "open" });
 
+  // 比率の分母：記録した時間すべて（未入力・離席を含む）
   var CATS = [
     { k: "w", name: "作業", color: "#3aa585" },
     { k: "k", name: "検討", color: "#378add" },
     { k: "m", name: "会議", color: "#7f77dd" },
     { k: "s", name: "相談", color: "#d9a23b" },
-    { k: "a", name: "離席", color: "#d8775a" },
-    { k: "g", name: "未入力", color: "#e24b4a" }
+    { k: "g", name: "未入力", color: "#e24b4a" },
+    { k: "a", name: "離席", color: "#b4b2a9" }
   ];
-  var KIND_NAME = { w: "作業", k: "検討", m: "会議", s: "相談" };
-  // 古いまとめの「雑務」(x) は作業として数える
-  function norm(day) {
-    if (!day || day._n) return day;
-    var t = day.t || {};
-    if (t.x) { t.w = (t.w || 0) + t.x; delete t.x; }
-    (day.i || []).forEach(function (it) { if (it[1] === "x") it[1] = "w"; });
-    day._n = 1;
-    return day;
-  }
+  var CAT = {}; CATS.forEach(function (c) { CAT[c.k] = c; });
   var WD = ["日", "月", "火", "水", "木", "金", "土"];
 
   root.innerHTML = '<style>' +
     ':host{all:initial;display:block;font:14px/1.6 "Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif;color:#172b4d}' +
-    '*{box-sizing:border-box;min-width:0}' +
-    '.wrap{display:grid;gap:18px;max-width:1100px}' +
-    '.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}' +
-    '.bar h2{font-size:20px;margin:0 auto 0 0;font-weight:600}' +
-    'select,button{font:inherit;padding:5px 10px;border:1px solid #c1c7d0;border-radius:4px;background:#fff;color:inherit;cursor:pointer}' +
-    '.seg{display:inline-flex;border:1px solid #c1c7d0;border-radius:4px;overflow:hidden}.seg button{border:0;border-radius:0}.seg button.on{background:#0052cc;color:#fff}' +
-    '.nav{display:inline-flex;align-items:center;gap:6px}.nav b{min-width:150px;text-align:center;font-weight:600}' +
-    '.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}' +
-    '.kpi{background:#f4f5f7;border-radius:8px;padding:12px 14px}.kpi span{display:block;font-size:12px;color:#5e6c84}.kpi b{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}' +
-    '.kpi small{font-size:12px;color:#5e6c84;margin-left:6px}' +
-    '.card{border:1px solid #dfe1e6;border-radius:8px;padding:14px 16px}.card h3{font-size:15px;margin:0 0 10px;font-weight:600}' +
+    '*{box-sizing:border-box;min-width:0}button{font:inherit;color:inherit;cursor:pointer}' +
+    '.wrap{display:grid;gap:20px;max-width:1100px;position:relative}' +
+    '.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.bar h2{font-size:20px;margin:0 auto 0 0;font-weight:600}' +
+    'select{font:inherit;padding:5px 8px;border:1px solid #c1c7d0;border-radius:4px;background:#fff}' +
+    '.range{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid #c1c7d0;border-radius:6px;background:#fff;font-weight:600}.range small{font-weight:400;color:#5e6c84}' +
+    '.presets{display:flex;flex-wrap:wrap;gap:6px}.presets button{border:1px solid #dfe1e6;background:#fff;border-radius:999px;padding:2px 10px;font-size:12px}.presets button.on{background:#172b4d;color:#fff;border-color:#172b4d}' +
+    /* カレンダー */
+    '.pop{position:absolute;right:0;top:44px;z-index:10;background:#fff;border:1px solid #dfe1e6;border-radius:10px;box-shadow:0 8px 28px rgba(9,30,66,.18);padding:14px;display:grid;gap:10px;width:min(560px,100%)}' +
+    '.pop[hidden]{display:none}.cal-head{display:flex;justify-content:space-between;align-items:center}.cal-head button{border:0;background:none;font-size:16px;padding:2px 8px}' +
+    '.cals{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}.cal b{display:block;text-align:center;font-weight:600;margin-bottom:4px}' +
+    '.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:12px}.grid .wd{color:#97a0af;font-size:11px}' +
+    '.d{border:0;background:none;padding:5px 0;border-radius:4px;position:relative;font-variant-numeric:tabular-nums}.d:hover{background:#ebecf0}' +
+    '.d.has::after{content:"";position:absolute;left:50%;bottom:1px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:#3aa585}' +
+    '.d.in{background:#deebff;border-radius:0}.d.edge{background:#0052cc;color:#fff;border-radius:4px}.d.edge::after{background:#fff}.d.off{color:#c1c7d0}.d.today{outline:1px solid #0052cc}' +
+    '.pop-foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#5e6c84}.pop-foot button{border:1px solid #c1c7d0;background:#fff;border-radius:4px;padding:3px 12px}' +
+    /* 比率 */
+    '.ratio{height:44px;display:flex;border-radius:8px;overflow:hidden}.ratio i{display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-style:normal;font-weight:600;white-space:nowrap;overflow:hidden}' +
+    '.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}' +
+    '.cat{border-left:4px solid var(--c);padding:4px 0 4px 12px}.cat span{display:block;font-size:12px;color:#5e6c84}.cat b{font-size:30px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--c)}.cat small{display:block;font-size:11px;color:#97a0af}' +
+    '.card{border:1px solid #dfe1e6;border-radius:8px;padding:14px 16px}.card h3{font-size:15px;margin:0 0 4px;font-weight:600}.card .sub{font-size:12px;color:#5e6c84;margin:0 0 12px}' +
     '.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#5e6c84;margin-bottom:8px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}' +
-    '.cols{display:flex;align-items:flex-end;gap:3px;height:200px;border-bottom:1px solid #dfe1e6;position:relative}' +
-    '.col{flex:1;display:flex;flex-direction:column-reverse;height:100%;justify-content:flex-start;position:relative}.col i{display:block;width:100%}.col:hover{filter:brightness(.92)}' +
-    '.col.empty::after{content:"";position:absolute;bottom:0;left:30%;right:30%;height:2px;background:#dfe1e6}' +
-    '.guide{position:absolute;left:0;right:0;border-top:1px dashed #dfe1e6;font-size:10px;color:#97a0af}.guide span{position:absolute;right:0;top:-14px}' +
-    '.xl{display:flex;gap:3px;font-size:10px;color:#5e6c84;margin-top:3px}.xl span{flex:1;text-align:center;white-space:nowrap;overflow:hidden}' +
-    '.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px}' +
-    'table{width:100%;border-collapse:collapse;font-size:13px}th{font-weight:400;color:#5e6c84;text-align:right;padding:2px 4px;font-size:12px}th:first-child{text-align:left}' +
-    'td{padding:5px 4px;border-top:1px solid #f4f5f7;vertical-align:middle}td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}' +
-    '.nm{display:flex;align-items:center;gap:6px}.nm em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dot{width:8px;height:8px;border-radius:50%;flex:none}' +
-    '.meter{height:6px;background:#f4f5f7;border-radius:3px;margin-top:3px;overflow:hidden}.meter i{display:block;height:100%;border-radius:3px}' +
-    '.tag{font-size:11px;color:#5e6c84;border:1px solid #dfe1e6;border-radius:3px;padding:0 4px;flex:none}' +
+    '.cols{display:flex;align-items:stretch;gap:3px;height:180px}' +
+    '.col{flex:1;display:flex;flex-direction:column;border-radius:3px;overflow:hidden}.col i{display:block;width:100%}.col:hover{filter:brightness(.92)}.col.empty{background:repeating-linear-gradient(0deg,#f4f5f7 0 4px,transparent 4px 8px)}' +
+    '.xl{display:flex;gap:3px;font-size:10px;color:#5e6c84;margin-top:4px}.xl span{flex:1;text-align:center;white-space:nowrap;overflow:hidden}' +
+    '.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:20px}' +
+    '.row{display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:4px 10px;align-items:center;padding:8px 0;border-top:1px solid #f4f5f7}.row:first-of-type{border-top:0}' +
+    '.row .nm{display:flex;align-items:center;gap:6px;overflow:hidden}.row .nm em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.row .pct{text-align:right;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}.row .hrs{grid-column:2;text-align:right;font-size:11px;color:#97a0af;margin-top:-6px}' +
+    '.mix{grid-column:1;display:flex;height:8px;border-radius:4px;overflow:hidden;background:#f4f5f7}.mix i{display:block;height:100%}' +
+    '.tag{font-size:11px;border-radius:3px;padding:0 5px;flex:none;color:#fff}' +
     '.muted{color:#5e6c84;font-size:12px}.err{background:#ffebe6;color:#bf2600;padding:10px 12px;border-radius:6px}' +
-    '@media(max-width:600px){.cols{height:150px}.nav b{min-width:110px}}' +
+    '@media(max-width:600px){.cols{height:130px}.cat b{font-size:24px}.two{grid-template-columns:1fr}}' +
     '</style><div class="wrap" id="app"><p class="muted">読み込んでいます…</p></div>';
   var app = root.getElementById("app");
 
@@ -110,121 +109,166 @@
     return users;
   }
 
-  // ---------- 計算 ----------
+
+  // ---------- 日付 ----------
   function pad(n) { return (n < 10 ? "0" : "") + n; }
-  function ym(y, m) { var d = new Date(y, m, 1); return d.getFullYear() + "-" + pad(d.getMonth() + 1); }
-  function monthsOf(end, n) { var p = end.split("-").map(Number), out = []; for (var i = n - 1; i >= 0; i--) out.push(ym(p[0], p[1] - 1 - i)); return out; }
-  function daysIn(month) { var p = month.split("-").map(Number); var n = new Date(p[0], p[1], 0).getDate(), out = []; for (var d = 1; d <= n; d++) out.push(month + "-" + pad(d)); return out; }
-  function h(min) { return (Math.round(min / 6) / 10).toFixed(1); }
-  function hm(min) { min = Math.round(min); return Math.floor(min / 60) + ":" + pad(min % 60); }
+  function ds(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function pd(s) { var p = s.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2] || 1); }
+  function add(s, n) { var d = pd(s); d.setDate(d.getDate() + n); return ds(d); }
+  function rangeDays(a, b) { var out = []; for (var d = a; d <= b; d = add(d, 1)) out.push(d); return out; }
+  function md(s) { return (+s.slice(5, 7)) + "/" + (+s.slice(8)); }
+  function mondayOf(s) { var d = pd(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ds(d); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function sumT(t) { return (t.w || 0) + (t.k || 0) + (t.m || 0) + (t.s || 0); }
-  function mondayOf(date) { var p = date.split("-").map(Number); var d = new Date(p[0], p[1] - 1, p[2]); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function h(min) { return (Math.round(min / 6) / 10).toFixed(1) + "h"; }
+  function pct(v, all) { return all ? Math.round(100 * v / all) : 0; }
+  // 古いまとめの「雑務」(x) は作業として数える
+  function norm(day) {
+    if (!day || day._n) return day;
+    var t = day.t = day.t || {};
+    if (t.x) { t.w = (t.w || 0) + t.x; delete t.x; }
+    (day.i || []).forEach(function (it) { if (it[1] === "x") it[1] = "w"; });
+    day._n = 1;
+    return day;
+  }
+  function zero() { return { w: 0, k: 0, m: 0, s: 0, g: 0, a: 0 }; }
+  function addT(a, t) { CATS.forEach(function (c) { a[c.k] += t[c.k] || 0; }); return a; }
+  function total(t) { return CATS.reduce(function (s, c) { return s + (t[c.k] || 0); }, 0); }
+
+  // ---------- 期間 ----------
+  var today = ds(new Date());
+  var PRESETS = [
+    { id: "month", name: "今月", get: function () { return [today.slice(0, 8) + "01", today]; } },
+    { id: "last", name: "先月", get: function () { var d = pd(today.slice(0, 8) + "01"); d.setDate(0); var e = ds(d); return [e.slice(0, 8) + "01", e]; } },
+    { id: "4w", name: "直近4週", get: function () { return [add(today, -27), today]; } },
+    { id: "3m", name: "直近3か月", get: function () { var d = pd(today); d.setMonth(d.getMonth() - 3); d.setDate(d.getDate() + 1); return [ds(d), today]; } },
+    { id: "half", name: "半年", get: function () { var d = pd(today); d.setMonth(d.getMonth() - 6); d.setDate(d.getDate() + 1); return [ds(d), today]; } }
+  ];
+  var state = { users: {}, user: "", from: "", to: "", preset: "month", pick: null, calMonth: "", open: false };
+  function setPreset(id) { var p = PRESETS.filter(function (x) { return x.id === id; })[0]; var r = p.get(); state.from = r[0]; state.to = r[1]; state.preset = id; }
 
   // ---------- 画面 ----------
-  var state = { users: {}, user: "", mode: "1", end: "" };
   function render() {
     var u = state.users[state.user];
-    var months = monthsOf(state.end, +state.mode);
-    var userOpts = Object.keys(state.users).map(function (k) { return '<option value="' + esc(k) + '"' + (k === state.user ? " selected" : "") + ">" + esc(state.users[k].name) + "</option>"; }).join("");
-    var mlabel = function (m) { return (+m.slice(0, 4)) + "年" + (+m.slice(5)) + "月"; };
-    var label = months.length === 1 ? mlabel(months[0]) : mlabel(months[0]) + "〜" + (+months[months.length - 1].slice(5)) + "月";
-    var head = '<div class="bar"><h2>時間の使い方</h2>' +
-      (Object.keys(state.users).length > 1 ? '<select id="user" aria-label="だれのデータ">' + userOpts + "</select>" : '<span class="muted">' + esc(u ? u.name : "") + "</span>") +
-      '<div class="seg"><button data-mode="1" class="' + (state.mode === "1" ? "on" : "") + '">月</button><button data-mode="3" class="' + (state.mode === "3" ? "on" : "") + '">3か月</button></div>' +
-      '<div class="nav"><button id="prev" aria-label="前へ">◀</button><b>' + label + '</b><button id="next" aria-label="次へ">▶</button></div></div>';
+    var userSel = Object.keys(state.users).length > 1 ? '<select id="user" aria-label="だれのデータ">' + Object.keys(state.users).map(function (k) { return '<option value="' + esc(k) + '"' + (k === state.user ? " selected" : "") + ">" + esc(state.users[k].name) + "</option>"; }).join("") + "</select>" : '<span class="muted">' + esc(u ? u.name : "") + "</span>";
+    var days = rangeDays(state.from, state.to);
+    var head = '<div class="bar"><h2>時間の使い方</h2>' + userSel +
+      '<button class="range" id="range" aria-haspopup="dialog">' + esc(md(state.from)) + " – " + esc(md(state.to)) + " <small>" + days.length + "日 ▾</small></button></div>" +
+      '<div class="presets">' + PRESETS.map(function (p) { return '<button data-preset="' + p.id + '" class="' + (state.preset === p.id ? "on" : "") + '">' + p.name + "</button>"; }).join("") + "</div>" +
+      '<div class="pop" id="pop" role="dialog" aria-label="期間をえらぶ"' + (state.open ? "" : " hidden") + ">" + calendar(u) + "</div>";
     if (!u) { app.innerHTML = head + '<p class="muted">まだデータがありません。業務カウントダウンで記録した日が、翌日以降にこのページへ送られます。</p>'; bind(); return; }
 
-    var dates = [].concat.apply([], months.map(daysIn));
-    var rows = dates.map(function (d) { return { d: d, v: norm(u.days[d]) }; });
+    var rows = days.map(function (d) { return { d: d, v: norm(u.days[d]) }; });
     var withData = rows.filter(function (r) { return r.v; });
-    var tot = { w: 0, k: 0, m: 0, s: 0, a: 0, g: 0 };
-    withData.forEach(function (r) { CATS.forEach(function (c) { tot[c.k] += (r.v.t[c.k] || 0); }); });
-    var worked = sumT(tot);
-    var all = worked + tot.a + tot.g;
+    var tot = zero();
+    withData.forEach(function (r) { addT(tot, r.v.t); });
+    var all = total(tot);
+    var worked = tot.w + tot.k + tot.m + tot.s;
 
-    var kpis = '<div class="kpis">' +
-      kpi("実働", h(worked) + "h", withData.length + "日分") +
-      kpi("1日平均", withData.length ? hm(worked / withData.length) : "―", "") +
-      kpi("会議の割合", all ? Math.round(100 * tot.m / all) + "%" : "―", h(tot.m) + "h") +
-      kpi("未入力", h(tot.g) + "h", all ? Math.round(100 * tot.g / all) + "%" : "") +
-      kpi("検討・相談", h(tot.k + tot.s) + "h", worked ? Math.round(100 * (tot.k + tot.s) / worked) + "%" : "") + "</div>";
+    // 1. 区分の比率
+    var shown = CATS.filter(function (c) { return tot[c.k] > 0 || c.k !== "a"; });
+    var ratio = '<div class="ratio" role="img" aria-label="区分の比率">' + shown.map(function (c) {
+      var p = pct(tot[c.k], all);
+      return tot[c.k] ? '<i style="flex:' + tot[c.k] + ";background:" + c.color + '" title="' + c.name + " " + p + '%">' + (p >= 12 ? c.name + " " + p + "%" : "") + "</i>" : "";
+    }).join("") + "</div>";
+    var cats = '<div class="cats">' + shown.map(function (c) {
+      return '<div class="cat" style="--c:' + c.color + '"><span>' + c.name + "</span><b>" + pct(tot[c.k], all) + "%</b><small>" + h(tot[c.k]) + "</small></div>";
+    }).join("") + "</div>";
+    var summary = withData.length ? ratio + cats + '<p class="muted" style="margin:-8px 0 0">記録のある ' + withData.length + "日・合計 " + h(all) + "（うち実働 " + h(worked) + "）</p>"
+      : '<p class="muted">この期間の記録はありません。</p>';
 
-    // 棒グラフ：月は日ごと、3か月は週ごと
-    var buckets = [];
-    if (state.mode === "1") buckets = rows.map(function (r) { var p = r.d.split("-").map(Number); var wd = new Date(p[0], p[1] - 1, p[2]).getDay(); return { label: p[2] + "", title: (+r.d.slice(5, 7)) + "/" + p[2] + "（" + WD[wd] + "）", t: r.v ? r.v.t : null, n: r.v ? 1 : 0, wk: wd === 1 }; });
-    else {
-      var map = {};
-      rows.forEach(function (r) {
-        var k = mondayOf(r.d);
-        var b = map[k] = map[k] || { label: (+k.slice(5, 7)) + "/" + (+k.slice(8)), title: (+k.slice(5, 7)) + "/" + (+k.slice(8)) + " の週", t: null, n: 0 };
-        if (r.v) { b.t = b.t || { w: 0, k: 0, m: 0, s: 0, a: 0, g: 0 }; CATS.forEach(function (c) { b.t[c.k] += r.v.t[c.k] || 0; }); b.n++; }
-      });
-      buckets = Object.keys(map).sort().map(function (k) { return map[k]; });
-    }
-    var maxV = Math.max.apply(null, [60].concat(buckets.map(function (b) { return b.t ? CATS.reduce(function (s, c) { return s + (b.t[c.k] || 0); }, 0) : 0; })));
-    var step = state.mode === "1" ? 120 : 600;
-    var top = Math.ceil(maxV / step) * step;
-    var guides = "";
-    for (var gv = step; gv <= top; gv += step) guides += '<div class="guide" style="bottom:' + (100 * gv / top) + '%"><span>' + gv / 60 + "h</span></div>";
-    var cols = buckets.map(function (b) {
-      if (!b.t) return '<div class="col empty" title="' + esc(b.title) + '：記録なし"></div>';
-      var tip = b.title + "\n" + CATS.map(function (c) { return c.name + " " + hm(b.t[c.k] || 0); }).join("\n");
-      return '<div class="col" title="' + esc(tip) + '">' + CATS.map(function (c) { var v = b.t[c.k] || 0; return v ? '<i style="height:' + (100 * v / top).toFixed(2) + "%;background:" + c.color + '"></i>' : ""; }).join("") + "</div>";
+    // 2. 比率の移り変わり（日・週・月ごと、各列を100%に）
+    var unit = days.length <= 35 ? "day" : days.length <= 190 ? "week" : "month";
+    var map = {}, order = [];
+    rows.forEach(function (r) {
+      var k = unit === "day" ? r.d : unit === "week" ? mondayOf(r.d) : r.d.slice(0, 7);
+      if (!map[k]) { order.push(k); map[k] = { key: k, t: null }; }
+      if (r.v) map[k].t = addT(map[k].t || zero(), r.v.t);
+    });
+    var labelOf = function (k) { return unit === "day" ? String(+k.slice(8)) : unit === "week" ? md(k) : (+k.slice(5)) + "月"; };
+    var titleOf = function (k) { return unit === "day" ? md(k) + "（" + WD[pd(k).getDay()] + "）" : unit === "week" ? md(k) + " の週" : (+k.slice(0, 4)) + "年" + (+k.slice(5)) + "月"; };
+    var cols = order.map(function (k) {
+      var b = map[k];
+      if (!b.t || !total(b.t)) return '<div class="col empty" title="' + esc(titleOf(k)) + '：記録なし"></div>';
+      var all2 = total(b.t);
+      var tip = titleOf(k) + "\n" + CATS.filter(function (c) { return b.t[c.k]; }).map(function (c) { return c.name + " " + pct(b.t[c.k], all2) + "%（" + h(b.t[c.k]) + "）"; }).join("\n");
+      return '<div class="col" title="' + esc(tip) + '">' + CATS.map(function (c) { return b.t[c.k] ? '<i style="flex:' + b.t[c.k] + ";background:" + c.color + '"></i>' : ""; }).join("") + "</div>";
     }).join("");
-    var xl = buckets.map(function (b, i) { var show = state.mode === "3" || i === 0 || b.wk || buckets.length <= 16; return "<span>" + (show ? esc(b.label) : "") + "</span>"; }).join("");
-    var chart = '<div class="card"><h3>' + (state.mode === "1" ? "日ごと" : "週ごと") + '</h3><div class="legend">' + CATS.map(function (c) { return '<span><i style="background:' + c.color + '"></i>' + c.name + "</span>"; }).join("") +
-      '</div><div class="cols">' + guides + cols + '</div><div class="xl">' + xl + "</div></div>";
+    var every = Math.ceil(order.length / 16);
+    var xl = order.map(function (k, i) { return "<span>" + (i % every === 0 ? esc(labelOf(k)) : "") + "</span>"; }).join("");
+    var trend = '<div class="card"><h3>比率の移り変わり</h3><p class="sub">' + { day: "日", week: "週", month: "月" }[unit] + 'ごと・それぞれを100%として</p><div class="legend">' +
+      shown.map(function (c) { return '<span><i style="background:' + c.color + '"></i>' + c.name + "</span>"; }).join("") + '</div><div class="cols">' + cols + '</div><div class="xl">' + xl + "</div></div>";
 
-    // 集計：プロジェクト別・作業と会議別（3か月は月ごとの列も）
+    // 3. プロジェクト別（実働に占める比率と、その中の区分の内訳）・上位の名前
     var byProj = {}, byItem = {};
     withData.forEach(function (r) {
-      var mo = r.d.slice(0, 7);
       (r.v.i || []).forEach(function (it) {
-        var name = it[0], kind = it[1], proj = it[2] || "（プロジェクトなし）", min = it[3];
-        var p = byProj[proj] = byProj[proj] || { name: proj, min: 0, mo: {} };
-        p.min += min; p.mo[mo] = (p.mo[mo] || 0) + min;
-        var key = kind + "|" + name;
-        var o = byItem[key] = byItem[key] || { name: name, kind: kind, proj: it[2] || "", min: 0, mo: {}, days: 0 };
-        o.min += min; o.mo[mo] = (o.mo[mo] || 0) + min; o.days++;
+        var proj = it[2] || "（プロジェクトなし）";
+        var p = byProj[proj] = byProj[proj] || { name: proj, min: 0, t: zero() };
+        p.min += it[3]; p.t[it[1]] = (p.t[it[1]] || 0) + it[3];
+        var key = it[1] + "|" + it[0];
+        var o = byItem[key] = byItem[key] || { name: it[0], kind: it[1], min: 0 };
+        o.min += it[3];
       });
     });
-    var projList = Object.keys(byProj).map(function (k) { return byProj[k]; }).sort(function (a, b) { return b.min - a.min; });
-    var itemList = Object.keys(byItem).map(function (k) { return byItem[k]; }).sort(function (a, b) { return b.min - a.min; }).slice(0, 20);
-    var palette = ["#0052cc", "#3aa585", "#7f77dd", "#d9a23b", "#d8775a", "#00a3bf", "#97a0af"];
-    var moCols = months.length > 1 ? months.map(function (m) { return "<th>" + (+m.slice(5)) + "月</th>"; }).join("") : "";
-    var projTable = '<div class="card"><h3>プロジェクト別</h3><table><tr><th>プロジェクト</th>' + moCols + "<th>合計</th><th>割合</th></tr>" +
-      projList.map(function (p, i) {
-        var share = worked ? 100 * p.min / worked : 0;
-        return '<tr><td><div class="nm"><span class="dot" style="background:' + palette[Math.min(i, palette.length - 1)] + '"></span><em>' + esc(p.name) + '</em></div><div class="meter"><i style="width:' + share.toFixed(1) + "%;background:" + palette[Math.min(i, palette.length - 1)] + '"></i></div></td>' +
-          (months.length > 1 ? months.map(function (m) { return '<td class="n">' + h(p.mo[m] || 0) + "</td>"; }).join("") : "") +
-          '<td class="n"><b>' + h(p.min) + 'h</b></td><td class="n">' + Math.round(share) + "%</td></tr>";
-      }).join("") + "</table></div>";
-    var catColor = { w: "#3aa585", k: "#378add", m: "#7f77dd", s: "#d9a23b" };
-    var maxItem = itemList.length ? itemList[0].min : 1;
-    var itemTable = '<div class="card"><h3>作業・会議（上位20）</h3><table><tr><th>名前</th>' + moCols + "<th>合計</th><th>日数</th></tr>" +
-      itemList.map(function (o) {
-        return '<tr><td><div class="nm"><span class="dot" style="background:' + catColor[o.kind] + '"></span><em title="' + esc(o.proj) + '">' + esc(o.name) + '</em><span class="tag">' + KIND_NAME[o.kind] + '</span></div><div class="meter"><i style="width:' + (100 * o.min / maxItem).toFixed(1) + "%;background:" + catColor[o.kind] + '"></i></div></td>' +
-          (months.length > 1 ? months.map(function (m) { return '<td class="n">' + h(o.mo[m] || 0) + "</td>"; }).join("") : "") +
-          '<td class="n"><b>' + h(o.min) + 'h</b></td><td class="n">' + o.days + "</td></tr>";
-      }).join("") + "</table></div>";
+    var projs = Object.keys(byProj).map(function (k) { return byProj[k]; }).sort(function (a, b) { return b.min - a.min; });
+    var items = Object.keys(byItem).map(function (k) { return byItem[k]; }).sort(function (a, b) { return b.min - a.min; }).slice(0, 15);
+    var projCard = '<div class="card"><h3>プロジェクト別</h3><p class="sub">実働に占める比率・バーはその中の区分の内訳</p>' + projs.map(function (p) {
+      return '<div class="row"><div class="nm"><em>' + esc(p.name) + '</em></div><div class="pct">' + pct(p.min, worked) + '%</div><div class="mix">' +
+        ["w", "k", "m", "s"].map(function (k) { return p.t[k] ? '<i style="flex:' + p.t[k] + ";background:" + CAT[k].color + '" title="' + CAT[k].name + " " + pct(p.t[k], p.min) + '%"></i>' : ""; }).join("") +
+        '</div><div class="hrs">' + h(p.min) + "</div></div>";
+    }).join("") + "</div>";
+    var itemCard = '<div class="card"><h3>多かったもの</h3><p class="sub">実働に占める比率（上位15）</p>' + items.map(function (o) {
+      var c = CAT[o.kind] || CAT.w;
+      return '<div class="row"><div class="nm"><span class="tag" style="background:' + c.color + '">' + c.name + "</span><em>" + esc(o.name) + '</em></div><div class="pct">' + pct(o.min, worked) + '%</div><div class="mix"><i style="width:' + Math.max(1, pct(o.min, items[0].min)) + "%;background:" + c.color + '"></i></div><div class="hrs">' + h(o.min) + "</div></div>";
+    }).join("") + "</div>";
 
-    app.innerHTML = head + kpis + chart + '<div class="two">' + projTable + itemTable + "</div>" +
-      '<p class="muted">業務カウントダウン（Chrome拡張）が、終わった日のまとめを月ごとにこのページへ送っています。時間は0.1h単位。</p>';
+    app.innerHTML = head + summary + (withData.length ? trend + '<div class="two">' + projCard + itemCard + "</div>" : "") +
+      '<p class="muted">業務カウントダウン（Chrome拡張）が、終わった日のまとめを月ごとにこのページへ送っています。</p>';
     bind();
   }
-  function kpi(label, value, sub) { return '<div class="kpi"><span>' + label + "</span><b>" + value + "</b>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</div>"; }
+
+  // 2か月分のカレンダー。1回目のクリックで開始、2回目で終了
+  function calendar(u) {
+    var m0 = state.calMonth || state.to.slice(0, 7);
+    var prev = ds(new Date(pd(m0).getFullYear(), pd(m0).getMonth() - 1, 1)).slice(0, 7);
+    var a = state.pick ? state.pick : state.from, b = state.pick ? state.pick : state.to;
+    function month(m) {
+      var first = pd(m), y = first.getFullYear(), mo = first.getMonth();
+      var cells = WD.map(function (w) { return '<span class="wd">' + w + "</span>"; }).join("");
+      for (var i = 0; i < first.getDay(); i++) cells += "<span></span>";
+      var n = new Date(y, mo + 1, 0).getDate();
+      for (var d = 1; d <= n; d++) {
+        var s = m + "-" + pad(d);
+        var cls = "d" + (u && u.days[s] ? " has" : "") + (s >= a && s <= b ? " in" : "") + (s === a || s === b ? " edge" : "") + (s > today ? " off" : "") + (s === today ? " today" : "");
+        cells += '<button class="' + cls + '" data-day="' + s + '">' + d + "</button>";
+      }
+      return '<div class="cal"><b>' + y + "年" + (mo + 1) + '月</b><div class="grid">' + cells + "</div></div>";
+    }
+    return '<div class="cal-head"><button data-cal="-1" aria-label="前の月">◀</button><span class="muted">' + (state.pick ? "終わりの日をえらぶ" : "始まりの日をえらぶ（緑の点は記録のある日）") + '</span><button data-cal="1" aria-label="次の月">▶</button></div>' +
+      '<div class="cals">' + month(prev) + month(m0) + '</div><div class="pop-foot"><span>' + esc(md(a)) + " – " + esc(md(b)) + '</span><button id="close">閉じる</button></div>';
+  }
+
   function bind() {
     var sel = root.getElementById("user");
     if (sel) sel.onchange = function () { state.user = sel.value; render(); };
-    Array.prototype.forEach.call(root.querySelectorAll("[data-mode]"), function (b) { b.onclick = function () { state.mode = b.getAttribute("data-mode"); render(); }; });
-    var shift = function (n) { var p = state.end.split("-").map(Number); state.end = ym(p[0], p[1] - 1 + n * (+state.mode)); render(); };
-    root.getElementById("prev").onclick = function () { shift(-1); };
-    root.getElementById("next").onclick = function () { shift(1); };
+    root.getElementById("range").onclick = function () { state.open = !state.open; state.pick = null; state.calMonth = state.to.slice(0, 7); render(); };
+    Array.prototype.forEach.call(root.querySelectorAll("[data-preset]"), function (b) { b.onclick = function () { setPreset(b.getAttribute("data-preset")); state.open = false; render(); }; });
+    Array.prototype.forEach.call(root.querySelectorAll("[data-cal]"), function (b) {
+      b.onclick = function () { var m = pd(state.calMonth || state.to.slice(0, 7)); m.setMonth(m.getMonth() + (+b.getAttribute("data-cal"))); state.calMonth = ds(m).slice(0, 7); render(); };
+    });
+    Array.prototype.forEach.call(root.querySelectorAll("[data-day]"), function (b) {
+      b.onclick = function () {
+        var s = b.getAttribute("data-day");
+        if (!state.pick) { state.pick = s; render(); return; }
+        var x = state.pick < s ? state.pick : s, y = state.pick < s ? s : state.pick;
+        state.from = x; state.to = y; state.pick = null; state.preset = ""; state.open = false; render();
+      };
+    });
+    var c = root.getElementById("close");
+    if (c) c.onclick = function () { state.open = false; state.pick = null; render(); };
   }
 
-  var now = new Date();
-  state.end = ym(now.getFullYear(), now.getMonth());
+  setPreset("month");
   if (!pageId && !window.NippoTimerReportSource) { app.innerHTML = '<p class="err">ページIDが分かりません。data-page-id にページIDを入れてください。</p>'; return; }
   Promise.all([listProps(), currentUser()]).then(function (r) {
     state.users = assemble(r[0]);
