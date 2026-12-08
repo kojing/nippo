@@ -39,6 +39,28 @@
       await chrome.runtime.sendMessage({ type: "archive" });
     },
     openUrl: (url) => chrome.tabs.create({ url }),
+    // 接続を確認（クリックの中で呼ぶ）：アクセス許可を求め、ログイン中のユーザーとページを読んでみる
+    testConfluence: async (t) => {
+      if (!t) throw new Error("ConfluenceのURLと保存先ページのIDを入れてください");
+      const ok = await chrome.permissions.request({ origins: [new URL(t.base).origin + "/*"] });
+      if (!ok) throw new Error("Confluenceへのアクセスが許可されませんでした");
+      const get = async (path) => {
+        let r;
+        try { r = await fetch(t.base + path, { credentials: "include", headers: { Accept: "application/json" } }); }
+        catch (e) { throw new Error("Confluenceにつながりません。URLを確認してください（" + t.base + "）"); }
+        if (r.status === 401 || r.status === 403) throw new Error("Confluenceにログインしていないか、権限がありません（" + r.status + "）");
+        if (r.status === 404) return null;
+        if (!r.ok) throw new Error("Confluenceがエラーを返しました（" + r.status + "）");
+        const ct = r.headers.get("content-type") || "";
+        if (!/json/.test(ct)) throw new Error("ConfluenceのURLが違うようです（ログイン画面などが返りました）");
+        return r.json();
+      };
+      const me = await get("/rest/api/user/current");
+      if (!me || me.type === "anonymous") throw new Error("Confluenceにログインしてください");
+      const page = await get("/rest/api/content/" + encodeURIComponent(t.pageId));
+      if (!page) throw new Error("保存先ページが見つかりません。ページIDを確認してください（" + t.pageId + "）");
+      return { user: me.displayName || me.username || "", page: page.title || "" };
+    },
     openApp: () => chrome.tabs.create({ url: chrome.runtime.getURL("app.html") })
   };
 })();

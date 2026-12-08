@@ -707,8 +707,25 @@
     const t = await env.target(S);
     $("arcStatus").textContent = "この端末に " + local + "日分（最大" + T.KEEP_DAYS + "日）・Confluenceに未送信 " + pend + "日" +
       (S.lastPush ? "・前回の送信 " + T.dateLabel(T.dateStr(S.lastPush)) + " " + T.clock(S.lastPush) : "") +
-      (S.pushError ? "・前回のエラー：" + S.pushError : "") + (t ? "" : "・送り先が未設定（日報アシスタントのオプションでConfluenceを設定）");
+      (S.pushError ? "・前回のエラー：" + S.pushError : "") + (t ? "" : "・送り先が未設定（下にConfluenceのURLと保存先ページのIDを入れてください）");
+    if (document.activeElement !== $("sCfUrl")) $("sCfUrl").value = S.settings.cfBase || (t ? t.base : "");
   }
+  // ConfluenceのURL：ページのURLを貼ったら、ベースURLとページIDに分けて入れる
+  $("sCfUrl").onchange = (e) => {
+    const r = T.parseConfluenceUrl(e.target.value);
+    mut((s) => { s.settings.cfBase = r.base; if (r.pageId && !s.settings.reportPageId) s.settings.reportPageId = r.pageId; });
+    e.target.value = r.base;
+    $("arcStatus").textContent = r.base ? "ConfluenceのURL：" + r.base + (r.pageId ? "（ページID " + r.pageId + " も入れました）" : "") : "";
+  };
+  $("cfTest").onclick = async () => {
+    const b = $("cfTest");
+    b.textContent = "確認しています…";
+    try {
+      const r = await env.testConfluence(await env.target(S));
+      $("arcStatus").textContent = "接続できました：" + r.user + "・保存先「" + r.page + "」";
+    } catch (e) { $("arcStatus").textContent = e.message; }
+    b.textContent = "接続を確認";
+  };
   $("arcPush").onclick = async () => {
     const b = $("arcPush");
     b.textContent = "送っています…";

@@ -27,7 +27,7 @@
       version: 1,
       settings: {
         start: "09:30", end: "18:30", lunch: true, lunchStart: "12:00", lunchEnd: "13:00",
-        pomo: false, focusMin: 25, logRoundMin: 5, viewPageId: "",
+        pomo: false, focusMin: 25, logRoundMin: 5, viewPageId: "", cfBase: "",
         leaveFull: "全休、一日休、終日休、有給、有休、年休、休暇、代休、振休、特休", leaveAm: "午前休、午前半休、AM休", leavePm: "午後休、午後半休、PM休", workTypes: "プロジェクト業務、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
       },
       tasks: [],
@@ -300,6 +300,18 @@
     if (t) t.kind = kindOf(kind);
   }
 
+  // ConfluenceのURL：ページのURLを貼られても、ベースURL（サブパス込み）とページIDに分ける
+  function parseConfluenceUrl(str) {
+    const s = String(str || "").trim();
+    if (!s) return { base: "", pageId: "" };
+    let u;
+    try { u = new URL(/^https?:\/\//i.test(s) ? s : "https://" + s); } catch (e) { return { base: s.replace(/\/+$/, ""), pageId: "" }; }
+    const pageId = u.searchParams.get("pageId") || ((/\/pages\/(\d+)/.exec(u.pathname) || [])[1]) || "";
+    const cut = u.pathname.search(/\/(pages|display|spaces|rest|download|plugins|label|questions)\b/);
+    const path = (cut >= 0 ? u.pathname.slice(0, cut) : u.pathname).replace(/\/+$/, "");
+    return { base: u.origin + path, pageId };
+  }
+
   // ---------- 業務の種類（チーム作業・DRE・NRE） ----------
   function workTypes(state) { return String(state.settings.workTypes || "").split(/[、,\n]+/).map((x) => x.trim()).filter(Boolean); }
   function defaultType(state) { return workTypes(state)[0] || ""; }
@@ -543,7 +555,7 @@
   g.NippoTimer = {
     MIN, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
-    workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
+    parseConfluenceUrl, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,
     resolve, summary, nippoText, mergeMeetings,
     KEEP_DAYS, addDays, compactDay, housekeep, pendingByMonth, markSent

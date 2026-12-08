@@ -82,9 +82,10 @@
       if (box) { box.textContent = text; box.hidden = false; }
     },
     openApp: () => {},
-    target: async () => null,
+    target: async (s) => (s.settings.cfBase && s.settings.reportPageId ? { base: s.settings.cfBase, pageId: s.settings.reportPageId } : null),
     pushNow: async () => { throw new Error("プレビューでは送れません"); },
     openUrl: () => {},
+    testConfluence: async () => { throw new Error("プレビューでは接続を確認できません"); },
     reset: () => { try { localStorage.removeItem(KEY); } catch (e) {} mem = null; location.reload(); }
   };
 })();

@@ -82,9 +82,11 @@
       <label>午後休とみなす文字<input type="text" id="sLeavePm"></label>
       <div class="card-title sub-title">記録の保管</div>
       <p class="muted" id="arcStatus"></p>
-      <label>保存先ページのID（記録を送るページ。空なら日報アシスタントのConfluence設定と同じ）<input type="text" id="sReport" inputmode="numeric"></label>
+      <label>ConfluenceのURL（ページのURLをそのまま貼ってもよい）<input type="text" id="sCfUrl" placeholder="https://confluence.example.co.jp" autocomplete="off"></label>
+      <label>保存先ページのID（記録を送るページ）<input type="text" id="sReport" inputmode="numeric"></label>
       <label>振り返りページのID（「振り返りを開く」で開くページ。空なら保存先と同じ）<input type="text" id="sView" inputmode="numeric"></label>
       <div class="chips">
+        <button type="button" id="cfTest">接続を確認</button>
         <button type="button" id="arcPush">いま送る</button>
         <button type="button" id="openReport">振り返りを開く</button>
         <button type="button" id="openApp">日報まとめを開く</button>

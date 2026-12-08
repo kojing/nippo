@@ -10,7 +10,7 @@
 
   function target(nippoSettings, timerSettings) {
     const s = nippoSettings || {};
-    const base = String(s.confluenceBaseUrl || "").replace(/\/+$/, "");
+    const base = String((timerSettings && timerSettings.cfBase) || s.confluenceBaseUrl || "").replace(/\/+$/, "");
     const pageId = String((timerSettings && timerSettings.reportPageId) || s.confluencePageId || "").trim();
     return base && pageId ? { base, pageId, shard: s.confluenceShardBytes || 30000 } : null;
   }
