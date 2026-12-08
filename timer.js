@@ -732,6 +732,7 @@
     try {
       await env.pushNow(await env.target(S));
       b.textContent = "送りました";
+      $("arcStatus").textContent = "送りました（今日の分は途中まで。送るたびに上書きし、翌日に確定した分で置き換わります）";
     } catch (e) { b.textContent = "いま送る"; $("arcStatus").textContent = e.message; return; }
     setTimeout(() => { b.textContent = "いま送る"; }, 1500);
   };

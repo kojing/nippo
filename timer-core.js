@@ -509,9 +509,9 @@
   function addDays(date, n) { const [y, m, d] = date.split("-").map(Number); return dateStr(new Date(y, m - 1, d + n).getTime()); }
   const KIND = { work: "w", think: "k", talk: "s", meeting: "m" };
   // 1日分を小さくまとめる（Confluenceに送る形）
-  function compactDay(state, date) {
+  function compactDay(state, date, now) {
     const d = state.days[date];
-    const sm = summary(state, date, atMin(date, 24 * 60 - 1));
+    const sm = summary(state, date, now || atMin(date, 24 * 60 - 1));   // 今日は「いま」まで
     const t = sm.totals;
     return {
       s: d.start, e: d.end,
@@ -550,6 +550,16 @@
     }
     return out;
   }
+  // 今日の途中の分（送るたびに上書き。翌日に確定した分で置き換わる）。前回送ったときから変わっていなければ null
+  function todayPending(state, now, force) {
+    const date = dateStr(now);
+    const d = state.days[date];
+    if (!hasData(d)) return null;
+    const c = compactDay(state, date, now);
+    const h = JSON.stringify(c.t) + JSON.stringify(c.i);
+    if (!force && state.todayPush && state.todayPush.date === date && state.todayPush.h === h) return null;
+    return { date, c, h };
+  }
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
@@ -558,6 +568,6 @@
     parseConfluenceUrl, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,
     resolve, summary, nippoText, mergeMeetings,
-    KEEP_DAYS, addDays, compactDay, housekeep, pendingByMonth, markSent
+    KEEP_DAYS, addDays, compactDay, housekeep, pendingByMonth, todayPending, markSent
   };
 })(globalThis);

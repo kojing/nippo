@@ -19,9 +19,12 @@
   const INDEX = PREFIX + "index";
   // state を書き換える（送れた日に印を付ける）。戻り値 { sent, months, user, dates }
   // ページのプロパティを全部は読まず、送る月と目次（nippo.timer.index）だけを読み書きする
-  async function push(state, t) {
+  // opts.today：今日の途中の分も送る（{ date, c, h } は T.todayPending の結果）
+  async function push(state, t, opts) {
     if (!t) return { skipped: true };
     const pend = T.pendingByMonth(state);
+    const today = opts && opts.today;
+    if (today) (pend[today.date.slice(0, 7)] = pend[today.date.slice(0, 7)] || {})[today.date] = today.c;
     const months = Object.keys(pend).sort();
     if (!months.length) return { sent: 0, months: [] };
     const store = new g.NippoConfluence.ConfluenceStore(t.base, t.pageId, t.shard);
@@ -36,8 +39,9 @@
       const days = Object.assign({}, cur && cur.data && cur.data.days, pend[month]);
       const w = await store.writeBlob(prefix, { v: 1, user: user.name, days }, parts);
       ats[month] = w.at;
-      T.markSent(state, Object.keys(pend[month]));
-      dates.push(...Object.keys(pend[month]));
+      const ds = Object.keys(pend[month]).filter((x) => !today || x !== today.date);
+      T.markSent(state, ds);
+      dates.push(...ds);
       sent += Object.keys(pend[month]).length;
     }
     // 目次：だれの何月分があるか（振り返りページはこれを見て必要な月だけ読む）
@@ -54,7 +58,8 @@
       } catch (e) { if (e.code !== "CONFLICT" || tries) throw e; }
     }
     state.lastPush = Date.now();
-    return { sent, months, user, dates };
+    if (today) state.todayPush = { date: today.date, h: today.h };
+    return { sent, months, user, dates, today: today ? { date: today.date, h: today.h } : null };
   }
 
   g.NippoTimerSync = { PREFIX, INDEX, target, pageUrl, push };

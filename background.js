@@ -17,7 +17,7 @@ chrome.runtime.onStartup.addListener(setup);
 
 // 終わった日をまとめ、14日より前の細かい記録を消し、まとめをConfluenceに送る
 let archiving = false;
-async function archive() {
+async function archive(force) {
   if (archiving) return;
   archiving = true;
   try {
@@ -26,12 +26,14 @@ async function archive() {
     await save(s);
     const ns = (await chrome.storage.local.get("settings")).settings;
     const t = self.NippoTimerSync.target(ns, s.settings);
-    if (!t || !Object.keys(T.pendingByMonth(s)).length) return;
+    const today = T.todayPending(s, Date.now(), force);   // 今日の途中の分も、変わっていれば送る
+    if (!t || (!Object.keys(T.pendingByMonth(s)).length && !today)) return;
     if (!(await chrome.permissions.contains({ origins: [new URL(t.base).origin + "/*"] }))) return;
     const copy = JSON.parse(JSON.stringify(s));
-    const r = await self.NippoTimerSync.push(copy, t);
+    const r = await self.NippoTimerSync.push(copy, t, { today });
     s = await load();                    // 送っている間の変更を消さない
     T.markSent(s, r.dates || []);
+    if (r.today) s.todayPush = r.today;
     s.lastPush = Date.now(); s.pushError = "";
     T.housekeep(s, Date.now());
     await save(s);
@@ -137,7 +139,7 @@ chrome.notifications.onClicked.addListener(async (id) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (msg && msg.type === "archive") { archive().then(() => reply(true)); return true; }
+  if (msg && msg.type === "archive") { archive(true).then(() => reply(true)); return true; }
   if (msg && msg.type === "openPanel") {
     chrome.sidePanel.open({ windowId: msg.windowId }).then(() => reply(true), () => reply(false));
     return true;
