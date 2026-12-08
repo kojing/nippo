@@ -305,7 +305,7 @@
       const f = x.ref && x.type !== "gap" && x.type !== "lunch" ? T.findEntry(S, x.ref) : null;
       const live = f && f.entry.b == null && x.b >= Math.floor(nowMin);
       const blk = el("div", {
-        class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.future ? " future" : "") + (h < 34 ? " thin" : ""),
+        class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.future ? " future" : "") + (h < 40 ? " thin" : "") + (h < 16 ? " tiny" : ""),
         style: "top:" + y(x.a) + ";height:" + Math.max(2, h - 1).toFixed(1) + "px",
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
       }, [
