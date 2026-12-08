@@ -1,4 +1,4 @@
-/* 業務カウントダウンの振り返り「時間の使い方」
+/* 業務カウントダウンの振り返り
  * Confluence の振り返りページに、このファイルを添付し、HTML マクロに次の数行を書く（confluence/timer-report-macro.html）。
  *   <div id="nippo-timer-report" data-page-id="保存先のページID"></div>
  *   <script src="/download/attachments/このページのID/timer-report.js"></script>
@@ -74,7 +74,9 @@
   var SRC = window.NippoTimerReportSource || null;     // プレビュー用
   var ctx = (window.AJS && AJS.contextPath && AJS.contextPath()) || "";
   function meta(n) { var m = document.querySelector('meta[name="' + n + '"]'); return m ? m.getAttribute("content") : ""; }
-  var pageId = host.getAttribute("data-page-id") || (window.AJS && AJS.params && AJS.params.pageId) || meta("ajs-page-id") || (SRC ? "preview" : "");
+  var attrId = String(host.getAttribute("data-page-id") || "").trim();
+  var selfPage = !/^\d+$/.test(attrId);   // 数字でなければ（空・書き換え忘れ）このページ自身を読む
+  var pageId = (!selfPage && attrId) || (window.AJS && AJS.params && AJS.params.pageId) || meta("ajs-page-id") || (SRC ? "preview" : "");
   function api(path) {
     return fetch(ctx + path, { credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (r) {
       if (r.status === 404) return null;
@@ -121,6 +123,8 @@
       });
     }
     return (SRC ? Promise.resolve([]) : page(0)).then(function (props) {
+      diag.props = props.length;
+      diag.timerProps = props.filter(function (p) { return /^nippo\.timer\./.test(p.key); }).length;
       var re = /^nippo\.timer\.([^.]+)\.(\d{4}-\d{2})\.(\d+)$/, groups = {};
       props.forEach(function (p) {
         var m = re.exec(p.key); if (!m) return;
@@ -141,8 +145,10 @@
       return users;
     });
   }
+  var diag = { index: false, props: null };   // データが出ないときに原因を見せる
   function loadIndex() {
     return readBlob("nippo.timer.index", false).then(function (idx) {
+      diag.index = !!(idx && idx.users);
       if (!idx || !idx.users) return legacyAll();
       var users = {};
       Object.keys(idx.users).forEach(function (k) { var u = idx.users[k]; users[k] = { key: k, name: u.name || k, months: u.months || {}, days: {}, loaded: {} }; });
@@ -217,12 +223,12 @@
     var u = state.users[state.user];
     var days = rangeDays(state.from, state.to);
     var userSel = Object.keys(state.users).length > 1 ? '<select id="user" aria-label="だれのデータ">' + Object.keys(state.users).map(function (k) { return '<option value="' + esc(k) + '"' + (k === state.user ? " selected" : "") + ">" + esc(state.users[k].name) + "</option>"; }).join("") + "</select>" : "<span>" + esc(u ? u.name : "") + "</span>";
-    var head = '<div class="top"><div><h2>時間の使い方</h2><div class="who">' + userSel + "<span>・" + days.length + "日間</span></div></div>" +
+    var head = '<div class="top"><div><div class="who">' + userSel + "<span>・" + days.length + "日間</span></div></div>" +
       '<div class="ctrl"><div class="seg">' + PRESETS.map(function (p) { return '<button data-preset="' + p.id + '" class="' + (state.preset === p.id ? "on" : "") + '">' + p.name + "</button>"; }).join("") + "</div>" +
       '<button class="range" id="range" aria-haspopup="dialog">' + CAL_ICON + esc(md(state.from)) + " – " + esc(md(state.to)) + "</button></div></div>" +
       '<div class="pop" id="pop" role="dialog" aria-label="期間をえらぶ"' + (state.open ? "" : " hidden") + ">" + calendar(u) + "</div>" +
       (state.loading ? '<div class="loading" aria-label="読み込んでいます"></div>' : "");
-    if (!u) { app.innerHTML = head + '<div class="card"><p class="muted" style="margin:0">まだデータがありません。業務カウントダウンで記録した日が、翌日以降にこのページへ送られます。</p></div>'; bind(); return; }
+    if (!u) { app.innerHTML = head + '<div class="card"><p style="margin:0 0 8px;font-weight:600">記録が見つかりません</p>' + diagHtml() + "</div>"; bind(); return; }
 
     var rows = days.map(function (d) { return { d: d, v: norm(u.days[d]) }; });
     var withData = rows.filter(function (r) { return r.v; });
@@ -301,6 +307,19 @@
     bind();
   }
 
+  // データが出ないときの手がかり
+  function diagHtml() {
+    var lines = [];
+    lines.push("読んでいるページ：ID " + esc(pageId) + (diag.title ? "「" + esc(diag.title) + "」" : diag.title === null ? "（見つかりません）" : ""));
+    if (selfPage) lines.push("HTMLマクロの data-page-id が" + (attrId ? "数字ではない（「" + esc(attrId) + "」）" : "空" ) + "ため、このページ自身を読んでいます。保存先ページを分けている場合は、data-page-id に保存先ページのIDを入れてください。");
+    else if (diag.title === null) lines.push("このIDのページが見つからないか、見る権限がありません。");
+    lines.push("目次（nippo.timer.index）：" + (diag.index ? "あり" : "なし"));
+    if (diag.props != null) lines.push("このページの Content Properties：" + diag.props + "件（うち業務カウントダウンのもの " + (diag.timerProps || 0) + "件）");
+    lines.push("ログイン中のユーザー：" + esc(diag.me || "（取得できません）"));
+    lines.push("拡張機能の設定「保存先ページのID」がこのIDと同じか、「いま送る」でエラーが出ていないかを確かめてください。");
+    return '<ul class="muted" style="margin:0;padding-left:18px;line-height:1.9">' + lines.map(function (l) { return "<li>" + l + "</li>"; }).join("") + "</ul>";
+  }
+
   // 2か月分のカレンダー。1回目のクリックで開始、2回目で終了
   function calendar(u) {
     var m0 = state.calMonth || state.to.slice(0, 7);
@@ -344,8 +363,11 @@
 
   setPreset("month");
   if (!pageId) { app.innerHTML = '<p class="err">ページIDが分かりません。data-page-id にページIDを入れてください。</p>'; return; }
-  Promise.all([loadIndex(), currentUser()]).then(function (r) {
+  var pageTitle = SRC ? Promise.resolve({ title: "プレビュー" }) : api("/rest/api/content/" + encodeURIComponent(pageId)).catch(function () { return null; });
+  Promise.all([loadIndex(), currentUser(), pageTitle]).then(function (r) {
     state.users = r[0];
+    diag.me = r[1];
+    diag.title = r[2] ? r[2].title : null;
     var me = String(r[1] || "").replace(/[^A-Za-z0-9_-]/g, "_");
     state.user = state.users[me] ? me : (Object.keys(state.users)[0] || "");
     refresh();
