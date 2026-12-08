@@ -246,3 +246,8 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .tm-head .icon[aria-expanded="true"], #hSettings.on { background: var(--surface); color: var(--fg); }
 .tm-head .icon.nav { width: 24px; height: 24px; }
 .icon.sync.fresh { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+.theme-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tseg { display: inline-flex; background: var(--surface); border-radius: 999px; padding: 3px; }
+.tseg button { border: 0; background: none; border-radius: 999px; padding: 4px 12px; font-size: 12px; color: var(--muted); }
+.tseg button.on { background: var(--bg); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.15); font-weight: 600; }

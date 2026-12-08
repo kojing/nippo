@@ -16,7 +16,15 @@
     return n;
   };
 
+  // テーマ（自動・ライト・ダーク）。早めに当てて、ちらつきを防ぐ
+  function applyTheme(t) {
+    if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+    else document.documentElement.removeAttribute("data-theme");
+    try { localStorage.setItem("nippoTheme", t || ""); } catch (e) { /* なくてもよい */ }
+  }
+  try { applyTheme(localStorage.getItem("nippoTheme") || ""); } catch (e) { /* なくてもよい */ }
   let S = await env.load();
+  applyTheme(S.settings.theme);
   T.housekeep(S, env.now());
   let sheetCtx = null;
   // 表示している日（空なら今日）。過去14日まで戻れる
@@ -741,7 +749,12 @@
     if (t) env.openUrl(window.NippoTimerSync.pageUrl(S.settings.viewPageId ? Object.assign({}, t, { pageId: S.settings.viewPageId }) : t)); else $("arcStatus").textContent = "日報アシスタントのオプションでConfluenceのURLとページIDを設定してください";
   };
   $("openApp").onclick = () => env.openApp();
+  document.querySelectorAll("[data-theme-v]").forEach((b) => {
+    b.onclick = () => mut((s) => { s.settings.theme = b.dataset.themeV; applyTheme(s.settings.theme); });
+  });
   function renderSettings() {
+    applyTheme(S.settings.theme);
+    document.querySelectorAll("[data-theme-v]").forEach((b) => { const on = (S.settings.theme || "") === b.dataset.themeV; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
     if ($("settingsCard").hidden) return;
     // 種類ごとの「自動で入れる文字」（会議の件名・作業名に含まれていたらその種類にする）
     const box = $("typeKw");

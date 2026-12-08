@@ -12,13 +12,20 @@
   --font: "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
   --mono: "SFMono-Regular", Consolas, "Menlo", monospace;
 }
+/* テーマ：data-theme="light" / "dark" で固定。なければOSの設定に合わせる */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #1b1e24; --surface: #242831; --fg: #e5e8ee; --muted: #9aa3b2; --line: #363c48;
     --accent: #5b9bf0; --accent-fg: #0d1420; --warn-bg: #3a2c14; --warn-fg: #f2c47c; --ok: #5fc796;
     color-scheme: dark;
   }
 }
+:root[data-theme="dark"] {
+  --bg: #1b1e24; --surface: #242831; --fg: #e5e8ee; --muted: #9aa3b2; --line: #363c48;
+  --accent: #5b9bf0; --accent-fg: #0d1420; --warn-bg: #3a2c14; --warn-fg: #f2c47c; --ok: #5fc796;
+  color-scheme: dark;
+}
+:root[data-theme="light"] { color-scheme: light; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.55 var(--font); }
 h1 { font-size: 14px; margin: 0; }
