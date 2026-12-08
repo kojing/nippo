@@ -256,3 +256,22 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .vt-blk.thin { line-height: 1.2; }
 .vt-blk.thin .vt-name { max-height: 100%; }
 .vt-blk.tiny .vt-name, .vt-blk.tiny .vt-time { display: none; }
+
+/* オンカーソル：ふちを付けて前に出す。低いブロックは名前と時刻を吹き出しで出す */
+.vt-blk { transition: box-shadow .12s, filter .12s; }
+.vt-blk:hover { z-index: 6; box-shadow: 0 0 0 2px var(--fg), 0 4px 12px rgba(0,0,0,.18); filter: brightness(1.04); }
+.vt-blk.c-gap:hover { box-shadow: 0 0 0 2px var(--c-gap), 0 4px 12px rgba(0,0,0,.18); }
+.vt-blk.thin:hover::after {
+  content: attr(data-label); position: absolute; left: 6px; bottom: calc(100% + 6px); z-index: 12; pointer-events: none;
+  background: var(--fg); color: var(--bg); font-size: 11px; font-weight: 600; line-height: 1.4; padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0,0,0,.2);
+}
+/* つまみはブロックの内側の上下の帯にして、オンカーソルのときだけ出す（隣のブロックに重ならないように） */
+.vt-h { height: 7px; opacity: 0; pointer-events: none; }
+.vt-h-a { top: 0; } .vt-h-b { bottom: 0; }
+.vt-h-a::after { top: 2px; } .vt-h-b::after { bottom: 2px; }
+.vt-blk:hover .vt-h, .vt-blk.dragging .vt-h { opacity: 1; pointer-events: auto; }
+.vt-blk.thin .vt-h::after { display: block; height: 3px; }
+.vt-blk.tiny .vt-h { height: 3px; }
+.vt-blk.tiny .vt-h::after { display: none; }
+.vt-blk.tiny::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; bottom: -2px; }
