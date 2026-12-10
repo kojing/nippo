@@ -49,10 +49,15 @@ async function refresh(s) {
   const now = Date.now();
   // 終業時刻・会議の開始で今の作業を止める
   const cut = T.autoStop(s, now);
-  const planned = T.autoPlan(s, now);
-  if (planned && !cut) {
+  const met = T.autoMeeting(s, now);   // 会議は自動で計測を始める
+  if (met) { await save(s); if (!cut) notify("auto", "会議が始まりました：" + met.title, "会議として計測しています。早く終わったら止めてください"); return; }
+  // 予約の時間になったら知らせる（始めるのは手動）
+  const due = T.duePlans(s, now).filter((p) => !p.notified);
+  if (due.length && !cut) {
+    due.forEach((p) => { p.notified = true; });
     await save(s);
-    notify("auto", "予約の時間です", "「" + planned.name + "」を " + planned.start + " から始めました");
+    const p = due[0];
+    notify("plan:" + p.id, "予約の時間です：" + p.name, p.start + "–" + p.end + "・まだ始めていません", ["開始する"]);
     return;
   }
   if (cut) {
@@ -97,6 +102,13 @@ function notify(id, title, message, buttons) {
 }
 
 chrome.notifications.onButtonClicked.addListener(async (id, idx) => {
+  if (id.startsWith("plan:")) {
+    const s = await load();
+    T.startPlan(s, id.slice(5), Date.now());
+    chrome.notifications.clear(id);
+    await save(s);
+    return;
+  }
   if (id !== "pomo") return;
   const s = await load();
   const now = Date.now();

@@ -69,12 +69,17 @@
 
   // ---------- 作業 ----------
   // 作業を始める。終業時刻を過ぎていたら、先に終了時刻を延ばすか聞く
+  // 作業を始める。会議中なら会議は早く終わったことにする。終業時刻を過ぎていたら、先に終了時刻を延ばすか聞く
   function beginTask(make) {
     if (!isPast() && T.afterEnd(S, env.now())) { openSheet({ kind: "extend", make }); return; }
-    mut((s) => T.start(s, make(s), env.now()));
+    mut((s) => { T.endMeetingEarly(s, env.now()); T.start(s, make(s), env.now()); });
+  }
+  function beginPlan(id) {
+    if (!isPast() && T.afterEnd(S, env.now())) { const p = (T.day(S, realToday()).plans || []).find((x) => x.id === id); if (p) openSheet({ kind: "extend", make: () => p, planId: id }); return; }
+    mut((s) => T.startPlan(s, id, env.now()));
   }
   function startTask(t) { beginTask(() => t); }
-  $("nStop").onclick = () => mut((s) => T.stop(s, env.now()));
+  $("nStop").onclick = () => mut((s) => T.stopMeeting(s, env.now()));   // 会議の計測を止めたら、会議は早く終わったことにする
   // ---------- 作業のプルダウン（選ぶ・自由入力・候補を消す） ----------
   const pick = $("pick"), list = $("pickList");
   let hi = 0, armed = null, pickKind = "";   // pickKind：プルダウン上部で選んだ区分（空ならすべて）
@@ -87,6 +92,9 @@
       .map((t) => ({ t, spent: spent.get(t.name) || 0, on: !!(run && run.entry.taskId === t.id) }));
     if (q && !S.tasks.some((t) => t.name.toLowerCase() === q && (!pickKind || t.kind === pickKind))) opts.unshift({ create: pick.value.trim(), kind: pickKind });
     else if (!q && pickKind) opts.unshift({ create: T.KIND_LABEL[pickKind], kind: pickKind, bare: true });
+    // 今日の予約（まだ始めていないもの）をいちばん上に。早めに始められる
+    if (!viewDate) T.upcomingPlans(S, env.now()).filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!pickKind || p.kind === pickKind)).reverse()
+      .forEach((p) => opts.unshift({ plan: p }));
     return opts;
   }
   function openList() {
@@ -98,6 +106,11 @@
     })));
     list.replaceChildren(tabs, ...(opts.length ? opts.map((o, i) => {
       const down = (e) => { e.preventDefault(); choose(o); };
+      if (o.plan) return el("li", { class: "opt plan" + (i === hi ? " hi" : ""), role: "option", onmousedown: down }, [
+        el("span", { class: "tag k-" + o.plan.kind, text: "予約" }),
+        el("span", { class: "nm", text: o.plan.name }),
+        el("span", { class: "sp", text: o.plan.start + "–" + o.plan.end })
+      ]);
       if (o.create && o.kind) return el("li", { class: "opt create one" + (i === hi ? " hi" : ""), role: "option", onmousedown: down }, [
         el("span", { class: "tag k-" + o.kind, text: T.KIND_LABEL[o.kind] }),
         el("span", { class: "nm", text: o.bare ? "名前なしで始める（あとで付けられます）" : "「" + o.create + "」を始める" })
@@ -122,7 +135,8 @@
   }
   function closeList() { list.hidden = true; armed = null; pickKind = ""; pick.setAttribute("aria-expanded", "false"); }
   function choose(o) {
-    if (o.create) beginTask((s) => T.addTask(s, o.create, "", o.kind || "work"));
+    if (o.plan) beginPlan(o.plan.id);
+    else if (o.create) beginTask((s) => T.addTask(s, o.create, "", o.kind || "work"));
     else if (!o.on) startTask(o.t);
     pick.value = ""; hi = 0; closeList(); pick.blur();
   }
@@ -163,7 +177,7 @@
   // ---------- 画面全体 ----------
   function render() {
     const now = env.now();
-    if (env.demo) { const a = T.autoStop(S, now), b = T.autoPlan(S, now); if (a || b) env.save(S); }   // 拡張ではバックグラウンドが行う
+    if (env.demo) { const a = T.autoStop(S, now), b = T.autoMeeting(S, now); if (a || b) env.save(S); }   // 拡張ではバックグラウンドが行う
     const date = today();
     const d = T.day(S, date);
     $("hDate").textContent = T.dateLabel(date);
@@ -235,6 +249,12 @@
     const box = $("prompts");
     const items = [];
     const now = env.now();
+    if (!viewDate) T.duePlans(S, now).forEach((p) => {
+      items.push(prompt("予約の時間です：" + p.name + "（" + p.start + "–" + p.end + "）・まだ始めていません", [
+        ["開始する", () => beginPlan(p.id)],
+        ["今日はやらない", () => mut((s) => { const q = (T.day(s, realToday()).plans || []).find((x) => x.id === p.id); if (q) q.dismissed = true; })]
+      ]));
+    });
     if (S.pendingAway) {
       const { a, b } = S.pendingAway;
       items.push(prompt(T.clock(a) + "〜" + T.clock(b) + "（" + T.dur((b - a) / T.MIN) + "）PCから離れていました", [
@@ -310,7 +330,7 @@
         "data-label": (x.type === "gap" ? "未入力" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "")) + "　" + T.fromMin(x.a) + "–" + T.fromMin(x.b) + "・" + T.dur(x.b - x.a),
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
       }, [
-        el("span", { class: "vt-name", text: x.type === "gap" ? "" : x.type === "plan" ? x.name + "（予約・" + T.KIND_LABEL[x.kind] + "）" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "") }),
+        el("span", { class: "vt-name", text: x.type === "gap" ? "" : x.type === "plan" ? x.name + "（予約・" + (((T.day(S, today()).plans || []).find((q) => q.id === x.ref) || {}).start < T.fromMin(nowMin) ? "まだ始めていません" : T.KIND_LABEL[x.kind]) + "）" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "") }),
         el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) })
       ]);
       // 端が記録の開始・終了と一致するときだけ、つまんで動かせる
@@ -534,9 +554,10 @@
         nm, names,
         kindChips(cur.kind, (k) => { cur.kind = k; refreshSheet(); }),
         typeChips(cur.project, (t) => { cur.project = t; refreshSheet(); }),
-        el("div", { class: "muted", text: "開始時刻になると自動で計測が始まり、終わりの時刻で止まります" }),
+        el("div", { class: "muted", text: "開始時刻になったら知らせます。始めるのは手動で、早めに始めることもできます。終わりの時刻で止まります" }),
         el("div", { class: "row-end" }, [
           p ? el("button", { type: "button", class: "danger", text: "削除", onclick: () => { mut((s) => T.deletePlan(s, date, p.id)); closeSheet(); } }) : el("span"),
+          p && !p.started && date === realToday() ? el("button", { type: "button", text: "いま開始", onclick: () => { closeSheet(); beginPlan(p.id); } }) : null,
           el("button", { type: "button", class: "primary", text: "保存", onclick: save })
         ]));
     } else if (c.kind === "extend") {
@@ -545,7 +566,7 @@
         el("div", { class: "muted", text: "終了時刻を延ばして始めますか？ 延ばさないと終業時刻で止まります" }),
         el("div", { class: "kinds big" }, T.extendOptions(env.now()).map((t) => el("button", { type: "button", class: "kd k-work", text: t + " まで", onclick: () => {
           closeSheet();
-          mut((s) => { T.day(s, realToday()).end = t; T.start(s, c.make(s), env.now()); });
+          mut((s) => { T.day(s, realToday()).end = t; if (c.planId) T.startPlan(s, c.planId, env.now()); else T.start(s, c.make(s), env.now()); });
         } }))),
         el("div", { class: "row-end" }, [el("span"), el("button", { type: "button", text: "やめる", onclick: closeSheet })]));
     } else if (c.kind === "gap") {
@@ -695,12 +716,12 @@
     }));
   }
   function closeCopy() { $("copyMenu").hidden = true; $("fCopyBtn").setAttribute("aria-expanded", "false"); }
-  $("fCopyBtn").onclick = (e) => {
+  // コピー：種類（プロジェクト業務・DRE・NRE）をまとめて、これからの会議と予約も含める
+  $("fCopyBtn").onclick = async (e) => {
     e.stopPropagation();
-    const m = $("copyMenu");
-    m.hidden = !m.hidden;
-    $("fCopyBtn").setAttribute("aria-expanded", String(!m.hidden));
-    renderNippo();
+    const r = T.nippoReport(S, today(), "", env.now(), { withPlans: true });
+    await env.copy(r.text);
+    syncMsg("日報をコピーしました（予約を含む " + r.count + "件）");
   };
   document.addEventListener("click", (e) => { if (!e.target.closest(".copy-wrap")) closeCopy(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCopy(); });

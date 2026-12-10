@@ -136,6 +136,8 @@
       const at = atMin(r.date, toMin(m.start));
       if (at > r.entry.a) cuts.push({ at, reason: "meeting", title: m.title });
     });
+    const own = r.entry.meetingId && d.meetings.find((x) => x.id === r.entry.meetingId);
+    if (own) { const at = atMin(r.date, toMin(own.end)); if (at > r.entry.a) cuts.push({ at, reason: "meetingEnd", title: own.title }); }
     const plan = r.entry.planId && (d.plans || []).find((p) => p.id === r.entry.planId);
     if (plan) { const at = atMin(r.date, toMin(plan.end)); if (at > r.entry.a) cuts.push({ at, reason: "plan" }); }
     const hit = cuts.filter((c) => c.at <= now).sort((a, b) => a.at - b.at)[0];
@@ -145,20 +147,67 @@
     return Object.assign({ name }, hit);
   }
   // 予約（事前に時間を決めた作業・検討）：開始時刻になったら、その時刻から計測を始める
-  function autoPlan(state, now) {
+  // 予約は自動では始めない。開始時刻を過ぎて、まだ始めていない予約を返す（通知・確認用）
+  function duePlans(state, now) {
+    const d = state.days[dateStr(now)];
+    if (!d || !d.plans) return [];
+    const m = minOfDay(now);
+    return d.plans.filter((x) => !x.started && !x.dismissed && toMin(x.start) <= m && m < toMin(x.end));
+  }
+  // これからの予約（まだ始めていないもの）
+  function upcomingPlans(state, now) {
+    const d = state.days[dateStr(now)];
+    if (!d || !d.plans) return [];
+    const m = minOfDay(now);
+    return d.plans.filter((x) => !x.started && toMin(x.end) > m).sort((a, b) => toMin(a.start) - toMin(b.start));
+  }
+  // 予約を手動で始める（早めに始めてもよい）。いま会議中なら、その会議はいまで終わったことにする
+  function startPlan(state, id, now) {
     const date = dateStr(now);
-    const d = state.days[date];
-    if (!d || !d.plans) return null;
-    const nowMin = minOfDay(now);
-    const p = d.plans.filter((x) => !x.started && toMin(x.start) <= nowMin && nowMin < toMin(x.end))
-      .sort((a, b) => toMin(a.start) - toMin(b.start))[0];
+    const d = day(state, date);
+    const p = (d.plans || []).find((x) => x.id === id);
     if (!p) return null;
+    endMeetingEarly(state, now);
     p.started = true;
-    const at = atMin(date, toMin(p.start));
     const t = p.taskId && state.tasks.find((x) => x.id === p.taskId);
-    const e = start(state, { id: t ? t.id : null, name: p.name, kind: p.kind, project: p.project }, Math.max(at, now - 60 * MIN) === at ? at : now);
+    const e = start(state, { id: t ? t.id : null, name: p.name, kind: p.kind, project: p.project }, now);
     e.planId = p.id;
     return p;
+  }
+  // 会議が早く終わったとき：いまの会議の終わりを「いま」（丸め）にする
+  function endMeetingEarly(state, now) {
+    const date = dateStr(now);
+    const d = state.days[date];
+    if (!d) return null;
+    const m = minOfDay(now);
+    const mt = d.meetings.find((x) => !x.skip && !x.allDay && !x.isBreak && toMin(x.start) <= m && m < toMin(x.end));
+    if (!mt) return null;
+    const endAt = Math.floor(m / (+state.settings.logRoundMin || 5)) * (+state.settings.logRoundMin || 5);
+    if (endAt <= toMin(mt.start)) mt.skip = true;
+    else mt.end = fromMin(endAt);
+    return mt;
+  }
+  function autoPlan() { return null; }   // 互換のため（予約は手動で始める）
+  // 会議は自動で始める：開始時刻になったら、その時刻から会議として計測する（止めれば早く終わったことになる）
+  function autoMeeting(state, now) {
+    const date = dateStr(now);
+    const d = state.days[date];
+    if (!d) return null;
+    const m = minOfDay(now);
+    const mt = d.meetings.find((x) => !x.skip && !x.allDay && !x.isBreak && !x.started && toMin(x.start) <= m && m < toMin(x.end));
+    if (!mt) return null;
+    mt.started = true;
+    const run = findRunning(state);
+    if (run && run.entry.meetingId === mt.id) return null;
+    const e = start(state, { id: null, name: mt.title, kind: "meeting", project: mt.project }, atMin(date, toMin(mt.start)));
+    e.meetingId = mt.id;
+    return mt;
+  }
+  // 会議の計測を止めたとき：会議は「いま」で終わったことにする
+  function stopMeeting(state, now) {
+    const r = findRunning(state);
+    if (r && r.entry.meetingId) endMeetingEarly(state, now);
+    return stop(state, now);
   }
   function savePlan(state, date, plan) {
     const d = day(state, date);
@@ -364,10 +413,23 @@
     day(state, date).meetings.forEach((x) => { if (meetingKey(x.title) === meetingKey(m.title)) x.project = type; });
   }
   // 日報サイトに貼る文章（種類ごと）。会議だけ時間を付ける
-  function nippoReport(state, date, type, now) {
+  // type が空なら全部の種類をまとめる。withPlans なら、これからの会議と予約も入れる
+  function nippoReport(state, date, type, now, opts) {
     const sm = summary(state, date, now);
     const u = +state.settings.roundMin || 15;
-    const its = sm.items.filter((x) => typeOf(state, x.project) === type && x.minutes >= 1);
+    let all = sm.items.slice();
+    if (opts && opts.withPlans) {
+      const map = new Map(all.map((x) => [x.kind + "|" + x.name, Object.assign({}, x)]));
+      sm.r.segs.filter((x) => x.future && (x.type === "meeting" || x.type === "plan") && x.a < sm.r.we).forEach((x) => {
+        const kind = x.type === "plan" ? kindOf(x.kind) : "meeting";
+        const k = kind + "|" + x.name;
+        const o = map.get(k) || { kind, name: x.name, project: x.project || "", minutes: 0 };
+        o.minutes += Math.min(x.b, sm.r.we) - x.a;
+        map.set(k, o);
+      });
+      all = [...map.values()];
+    }
+    const its = all.filter((x) => (!type || typeOf(state, x.project) === type) && x.minutes >= 1);
     const sec = (kind) => its.filter((x) => x.kind === kind);
     const h = (min) => String(+(Math.max(u, Math.round(min / u) * u) / 60).toFixed(2));
     const lines = [];
@@ -563,7 +625,7 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     parseConfluenceUrl, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,

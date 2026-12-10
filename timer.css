@@ -275,3 +275,4 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .vt-blk.tiny .vt-h { height: 3px; }
 .vt-blk.tiny .vt-h::after { display: none; }
 .vt-blk.tiny::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; bottom: -2px; }
+.opt.plan .nm { font-weight: 600; }
