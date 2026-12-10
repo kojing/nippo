@@ -337,7 +337,7 @@
     sortLog(d);
   }
   function applyEntryTask(state, id, task) {
-    updateEntry(state, id, { kind: kindOf(task.kind), taskId: task.id || null, name: task.name, project: task.project || "" });
+    updateEntry(state, id, { kind: kindOf(task.kind), taskId: task.id || null, name: task.name, project: task.project || "", override: true });
   }
 
   // 区分を変える。作業の候補にも覚えさせ、次からその区分で始まるようにする
@@ -345,6 +345,8 @@
     const f = findEntry(state, id);
     if (!f) return;
     f.entry.kind = kindOf(kind);
+    f.entry.override = true;   // 手で直した記録は、重なっている会議より優先して表示・集計する
+    if (f.entry.kind !== "meeting") delete f.entry.meetingId;
     const t = f.entry.taskId && state.tasks.find((x) => x.id === f.entry.taskId);
     if (t) t.kind = kindOf(kind);
   }
@@ -399,6 +401,7 @@
     const f = findEntry(state, id);
     if (!f) return;
     f.entry.project = type;
+    f.entry.override = true;
     const t = f.entry.taskId && state.tasks.find((x) => x.id === f.entry.taskId);
     if (t) t.project = type;
   }
@@ -462,8 +465,10 @@
       let label = null;
       const ex = logs.filter((x) => x.a <= c && c < x.b);
       const hard = ex.find((x) => x.e.kind === "break" || x.e.kind === "away");
+      const ov = ex.filter((x) => x.e.override).pop();
       const meet = meets.filter((x) => x.a <= c && c < x.b).sort((p, q) => (p.b - p.a) - (q.b - q.a))[0];
       if (hard) label = { type: hard.e.kind, name: hard.e.name, ref: hard.e.id };
+      else if (ov) label = { type: kindOf(ov.e.kind), name: ov.e.name, ref: ov.e.id, project: ov.e.project };
       else if (meet && !meet.m.isBreak) label = { type: "meeting", name: meet.m.title, ref: meet.m.id, project: meet.m.project || "" };
       else if (ex.length) { const x = ex[ex.length - 1]; label = { type: kindOf(x.e.kind), name: x.e.name, ref: x.e.id, project: x.e.project }; }
       else if (c >= nowMin && plans.some((x) => x.a <= c && c < x.b)) {
