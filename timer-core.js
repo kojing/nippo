@@ -175,14 +175,15 @@
     return p;
   }
   // 会議が早く終わったとき：いまの会議の終わりを「いま」（丸め）にする
-  function endMeetingEarly(state, now) {
+  // endMin を渡すとその時刻（分）で終える。渡さなければ「いま」を丸めの単位で切り捨て（作業を始めるときの開始と同じ時刻）
+  function endMeetingEarly(state, now, endMin) {
     const date = dateStr(now);
     const d = state.days[date];
     if (!d) return null;
     const m = minOfDay(now);
     const mt = d.meetings.find((x) => !x.skip && !x.allDay && !x.isBreak && toMin(x.start) <= m && m < toMin(x.end));
     if (!mt) return null;
-    const endAt = Math.floor(m / (+state.settings.logRoundMin || 5)) * (+state.settings.logRoundMin || 5);
+    const endAt = endMin != null ? Math.min(endMin, toMin(mt.end)) : Math.floor(m / (+state.settings.logRoundMin || 5)) * (+state.settings.logRoundMin || 5);
     if (endAt <= toMin(mt.start)) mt.skip = true;
     else mt.end = fromMin(endAt);
     return mt;
@@ -208,8 +209,15 @@
   function stopMeeting(state, now) {
     const r = findRunning(state);
     if (!r) return null;
-    if (r.entry.meetingId) endMeetingEarly(state, now);
-    const e = stop(state, now);
+    // 会議の計測を止めたら、会議の終わりと記録の終わりを同じ時刻にする（ずれるとログが分かれて見える）
+    let at = null;
+    if (r.entry.meetingId) {
+      at = nearTs(state, now);
+      if (at <= r.entry.a) at = r.entry.a + logUnit(state);
+      const mt = endMeetingEarly(state, now, minOfDay(at));
+      if (mt && !mt.skip) at = Math.min(at, atMin(r.date, toMin(mt.end)));
+    }
+    const e = at != null ? stop(state, now, at) : stop(state, now);
     if (e && e.planId) {
       const p = (state.days[r.date].plans || []).find((x) => x.id === e.planId);
       if (p && e.b != null) { const m = minOfDay(e.b); if (m < toMin(p.end)) p.end = fromMin(Math.max(toMin(p.start) + 5, m)); }
