@@ -321,7 +321,7 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .vt-time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 進行中の表現は上の欄と縦のタイムラインでそろえる：区分の色で塗り、外側の縁がゆっくり明滅する
-   縁は文字と同じ明るさの細い線＋区分の色のにじみ。同じ区分の色が並んでいても、どれが進行中か分かるように */
+   縁は区分の色（少しだけ文字色を混ぜる）の細い線＋区分の色のにじみ。同じ区分の色が並んでいても、どれが進行中か分かるように */
 .picker:not(.idle) { border-color: var(--k, var(--c-work)); background: var(--k, var(--c-work)); color: #fff; animation: live-ring 2.4s ease-in-out infinite; --k-live: var(--k, var(--c-work)); }
 .picker.k-work:not(.idle) { color: #10231c; }
 .picker:not(.idle) .now-dot { visibility: hidden; width: 0; margin-left: 4px; }
@@ -330,9 +330,9 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .vt-blk.live { z-index: 2; animation: live-ring 2.4s ease-in-out infinite; }
 .vt-blk.live.c-work { --k-live: var(--c-work); } .vt-blk.live.c-think { --k-live: var(--c-think); } .vt-blk.live.c-talk { --k-live: var(--c-talk); } .vt-blk.live.c-meeting { --k-live: var(--c-meeting); } .vt-blk.live.c-away { --k-live: var(--c-away); }
 @keyframes live-ring {
-  0%, 100% { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px color-mix(in srgb, var(--fg) 20%, transparent), 0 0 0 0 transparent; }
-  50% { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px color-mix(in srgb, var(--fg) 85%, transparent), 0 0 10px 5px color-mix(in srgb, var(--k-live, var(--c-work)) 55%, transparent); }
+  0%, 100% { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px color-mix(in srgb, var(--k-live, var(--c-work)) 30%, transparent), 0 0 0 0 transparent; }
+  50% { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px color-mix(in srgb, var(--k-live, var(--c-work)) 85%, var(--fg)), 0 0 10px 5px color-mix(in srgb, var(--k-live, var(--c-work)) 50%, transparent); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .picker:not(.idle), .vt-blk.live { animation: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px color-mix(in srgb, var(--fg) 70%, transparent); }
+  .picker:not(.idle), .vt-blk.live { animation: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px color-mix(in srgb, var(--k-live, var(--c-work)) 85%, var(--fg)); }
 }
