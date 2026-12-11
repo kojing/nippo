@@ -48,7 +48,7 @@
     const n = st + 280;
     const list = [
       { title: "朝会", start: T.fromMin(st + 30), end: T.fromMin(st + 45), category: "会議", project: "" },
-      { title: "UI定例", start: T.fromMin(clampDay(n + 48)), end: T.fromMin(clampDay(n + 108)), category: "会議", project: "専任プロジェクト" },
+      { title: "UI定例", start: T.fromMin(clampDay(n + 48)), end: T.fromMin(clampDay(n + 108)), category: "会議", project: "プロジェクト業務", location: "3F 会議室B", joinUrl: "https://zoom.us/j/1234567890" },
       { title: "ガイドライン作成", start: T.fromMin(clampDay(n + 120)), end: T.fromMin(clampDay(n + 150)), category: "制作", project: "非開発業務" },
       { title: "1on1", start: T.fromMin(clampDay(n + 170)), end: T.fromMin(clampDay(n + (updated ? 215 : 200))), category: "会議", project: "" }
     ];
@@ -93,7 +93,7 @@
       const now = Date.now() + offset, date = T.dateStr(now), m = Math.floor(T.minOfDay(now));
       const st = Math.min(24 * 60 - 35, Math.ceil((m + 2) / 5) * 5);
       const d = T.day(s, date);
-      d.meetings.push({ id: T.uid(), title: "テスト会議", start: T.fromMin(st), end: T.fromMin(st + 30), origStart: T.fromMin(st), origEnd: T.fromMin(st + 30), isBreak: false, project: T.defaultType(s), category: "会議", skip: false });
+      d.meetings.push({ id: T.uid(), title: "テスト会議", location: "オンライン", joinUrl: "https://zoom.us/j/9876543210", start: T.fromMin(st), end: T.fromMin(st + 30), origStart: T.fromMin(st), origEnd: T.fromMin(st + 30), isBreak: false, project: T.defaultType(s), category: "会議", skip: false });
       if (T.toMin(d.end) < st + 40) d.end = T.fromMin(Math.min(24 * 60 - 5, st + 40));
       write(s);
       listeners.forEach((fn) => fn(T.normalize(read())));

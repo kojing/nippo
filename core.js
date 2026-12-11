@@ -153,20 +153,32 @@
       const s = Math.max(a, dayStart), e = Math.min(b, dayEnd);
       const org = g(g(g(v, "organizer", "Organizer"), "emailAddress", "EmailAddress"), "name", "Name") || "";
       const loc = g(g(v, "location", "Location"), "displayName", "DisplayName") || "";
+      // オンライン会議（Zoom・Teams）の入口：会議の情報・場所・本文の先頭から探す
+      const om = g(v, "onlineMeeting", "OnlineMeeting");
+      const joinUrl = findJoinUrl([g(om, "joinUrl", "JoinUrl"), g(v, "onlineMeetingUrl", "OnlineMeetingUrl"), loc, g(v, "bodyPreview", "BodyPreview")]);
       out.push({
         date, title, allDay, start: allDay ? "" : hm(s), end: allDay ? "" : (e >= dayEnd ? "24:00" : hm(e)),
-        minutes: allDay ? 0 : Math.round((e - s) / 60000), location: loc, organizer: org,
+        minutes: allDay ? 0 : Math.round((e - s) / 60000), location: loc, organizer: org, joinUrl,
         canceled: !!g(v, "isCancelled", "IsCancelled"), showAs: String(g(v, "showAs", "ShowAs") || ""), raw: title
       });
     });
     return out;
   }
+  // Zoom を優先して、オンライン会議のURLを探す（Teams・Google Meet・Webex も拾う）
+  function findJoinUrl(texts) {
+    const all = (texts || []).filter(Boolean).join(" \n ");
+    const pick = (re) => { const m = all.match(re); return m ? m[0].replace(/[).,、。」』>]+$/, "") : ""; };
+    return pick(/https:\/\/[\w.-]*zoom\.us\/[^\s"'<>()]+/i)
+      || pick(/https:\/\/teams\.microsoft\.com\/l\/meetup-join\/[^\s"'<>]+/i)
+      || pick(/https:\/\/meet\.google\.com\/[^\s"'<>()]+/i)
+      || pick(/https:\/\/[\w.-]*webex\.com\/[^\s"'<>()]+/i) || "";
+  }
   function calendarViewUrl(api, date) {
     const [y, m, d] = date.split("-").map(Number);
     const from = new Date(y, m - 1, d).toISOString(), to = new Date(y, m - 1, d + 1).toISOString();
     return api === "graph"
-      ? "https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=" + from + "&endDateTime=" + to + "&$top=200&$select=subject,start,end,isAllDay,isCancelled,showAs,organizer,location,responseStatus"
-      : "https://outlook.office.com/api/v2.0/me/calendarview?startDateTime=" + from + "&endDateTime=" + to + "&$top=200&$select=Subject,Start,End,IsAllDay,IsCancelled,ShowAs,Organizer,Location,ResponseStatus";
+      ? "https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=" + from + "&endDateTime=" + to + "&$top=200&$select=subject,start,end,isAllDay,isCancelled,showAs,organizer,location,responseStatus,onlineMeeting,onlineMeetingUrl,bodyPreview"
+      : "https://outlook.office.com/api/v2.0/me/calendarview?startDateTime=" + from + "&endDateTime=" + to + "&$top=200&$select=Subject,Start,End,IsAllDay,IsCancelled,ShowAs,Organizer,Location,ResponseStatus,OnlineMeetingUrl,BodyPreview";
   }
 
   // ---------- 日付 ----------
@@ -260,6 +272,7 @@
       date: parseDateInLabel(label), title, allDay, start, end,
       minutes: allDay ? 0 : minutesBetween(start, end),
       location: locPart ? locPart.replace(/^(場所|Location)[:：]?\s*/i, "") : "",
+      joinUrl: findJoinUrl([label]),
       organizer: orgPart ? orgPart.replace(/^(主催者|Organi[sz]er)[:：]?\s*/i, "") : "",
       canceled: /キャンセル|canceled|cancelled/i.test(label),
       raw: label
@@ -661,7 +674,7 @@
   global.NippoCore = {
     DEFAULT_SETTINGS, SHARED_KEYS, SAMPLE_LABELS, WD_JA,
     scrapeOutlookPage, parseLabel, parseDateInLabel, buildEvents, buildEventsFromItems, repredict, groupLabelsByDate,
-    readOwaTokens, itemsFromCalendarView, calendarViewUrl,
+    readOwaTokens, itemsFromCalendarView, calendarViewUrl, findJoinUrl,
     matchRule, predict, learn, mergeLearned, normTitle, similarity, needsReview,
     computeDay, buildPayload, renderContent, toJSON, fillTemplate, projectCode,
     toMin, fromMin, formatClock, formatDuration, hoursStr,

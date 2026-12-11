@@ -95,7 +95,7 @@ label.inline { display: flex; gap: 6px; align-items: center; margin: 2px 0; colo
 .picker { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; border: 1px solid var(--accent); border-radius: 10px; background: var(--bg); }
 .picker.idle { border-color: var(--c-gap); border-style: dashed; }
 .picker:focus-within { border-style: solid; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
-.now-dot { width: 10px; height: 10px; margin-left: 12px; border-radius: 50%; background: var(--c-work); flex: none; animation: pulse 2s ease-in-out infinite; }
+.now-dot { width: 10px; height: 10px; margin-left: 12px; border-radius: 50%; background: var(--k, var(--c-work)); flex: none; animation: pulse 2s ease-in-out infinite; box-shadow: 0 0 0 0 var(--k, var(--c-work)); }
 .picker.brk .now-dot { background: var(--c-break); }
 .picker.idle .now-dot { background: var(--c-gap); animation: none; }
 @keyframes pulse { 50% { opacity: .35; } }
@@ -284,3 +284,12 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .row-actions { display: flex; gap: 6px; }
 .stop-btn { border-color: var(--c-gap); color: var(--c-gap); }
 .opt .del-sp { width: 22px; flex: none; }
+
+/* いまの区分の色で、点をふわっと光らせる */
+.picker.k-work { --k: var(--c-work); } .picker.k-think { --k: var(--c-think); } .picker.k-talk { --k: var(--c-talk); } .picker.k-meeting { --k: var(--c-meeting); } .picker.k-away { --k: var(--c-away); }
+@keyframes pulse { 0% { opacity: 1; box-shadow: 0 0 0 0 color-mix(in srgb, var(--k, var(--c-work)) 60%, transparent); } 70% { opacity: .45; box-shadow: 0 0 0 6px transparent; } 100% { opacity: 1; box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .now-dot { animation: none; } }
+.join-btn { flex: none; padding: 0 12px; border-radius: 10px; background: #2d8cff; border-color: #2d8cff; color: #fff; font-weight: 600; font-size: 13px; }
+.join-btn:hover { background: #1a73e8; }
+.place { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.place .join-btn { padding: 6px 14px; }

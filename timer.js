@@ -227,7 +227,7 @@
       $("mUsable").textContent = T.dur(sm.usable);
       $("hero").classList.toggle("over", sm.afterEnd);
       const sub = [sm.afterEnd ? "終業時刻を過ぎました" : d.end + " まで " + T.dur(sm.untilEnd)];
-      if (sm.next) sub.push("次 " + sm.next.start + " " + sm.next.title);
+      if (sm.next) sub.push("次 " + sm.next.start + " " + sm.next.title + (sm.next.location ? "（" + sm.next.location + "）" : ""));
       $("mSub").textContent = sub.join("・");
     }
 
@@ -242,14 +242,35 @@
     renderSyncTitle();
   }
 
+  // オンライン会議（Zoom など）の入口：進行中の会議か、10分以内に始まる会議にURLがあれば出す
+  function joinTarget(now) {
+    if (viewDate) return null;
+    const d = T.day(S, realToday()), m = T.minOfDay(now);
+    const run = T.findRunning(S);
+    const runMt = run && T.meetingOf(S, run.date, run.entry);
+    if (runMt && runMt.joinUrl) return runMt;
+    return d.meetings.filter((x) => !x.skip && x.joinUrl && T.toMin(x.start) - 10 <= m && m < T.toMin(x.end))
+      .sort((a, b) => T.toMin(a.start) - T.toMin(b.start))[0] || null;
+  }
+  function renderJoin(now) {
+    const mt = joinTarget(now), b = $("nJoin");
+    b.hidden = !mt;
+    if (!mt) return;
+    b.textContent = T.joinLabel(mt.joinUrl);
+    b.title = mt.title + " に入る（" + T.joinLabel(mt.joinUrl) + "）";
+    b.onclick = () => env.openUrl(mt.joinUrl);
+  }
   function renderNow() {
     const now = env.now();
+    renderJoin(now);
     if (env.demo && !viewDate) {   // 拡張ではバックグラウンドが1分ごとに行う。デモは毎秒確かめる
       const a = T.autoStop(S, now), b = T.autoMeeting(S, now);
       if (a || b) { env.save(S); render(); syncMsg(b ? "会議が始まりました：" + b.title : "「" + a.name + "」を " + T.clock(a.at) + " で止めました"); return; }
     }
     const run = T.findRunning(S);
     $("picker").classList.toggle("idle", !run);
+    // いまの区分の色で点を光らせる
+    ["work", "think", "talk", "meeting", "away"].forEach((k) => $("picker").classList.toggle("k-" + k, !!run && T.kindOf(run.entry.kind) === k));
     if (run) {
       $("nName").textContent = run.entry.name;
       $("nTime").textContent = T.dur((now - run.entry.a) / T.MIN);
@@ -567,7 +588,8 @@
           T.updateEntry(s, e.id, patch);
         },
         remove: { label: "削除", run: (s) => T.deleteEntry(s, e.id) },
-        stop: live ? (s) => T.stopMeeting(s, env.now()) : null
+        stop: live ? (s) => T.stopMeeting(s, env.now()) : null,
+        place: (T.meetingOf(S, f.date, e) || {}).location || "", join: (T.meetingOf(S, f.date, e) || {}).joinUrl || ""
       };
     }
     if (c.kind === "plan") {
@@ -597,7 +619,8 @@
         },
         remove: { label: "出なかった", run: (s) => { T.day(s, date).meetings.find((x) => x.id === m.id).skip = true; } },
         stop: inProgress ? (s) => { const r = T.findRunning(s); if (r && r.entry.meetingId === m.id) T.stopMeeting(s, env.now()); else T.endMeetingEarly(s, env.now()); } : null,
-        note: "同じ会議（定例の別の回も）は、次から同じ業務の種類になります"
+        note: "同じ会議（定例の別の回も）は、次から同じ業務の種類になります",
+        place: m.location || "", join: m.joinUrl || ""
       };
     }
     if (c.kind === "gap") {
@@ -638,6 +661,10 @@
       nm, names,
       kindChips(cur.kind, (k) => { cur.kind = k; refreshSheet(); }),
       typeChips(cur.project, (t) => { cur.project = t; refreshSheet(); }),
+      md.place || md.join ? el("div", { class: "place" }, [
+        md.place ? el("span", { class: "muted", text: "場所：" + md.place }) : null,
+        md.join ? el("button", { type: "button", class: "join-btn", text: T.joinLabel(md.join) + "に入る", onclick: () => env.openUrl(md.join) }) : null
+      ]) : null,
       md.note ? el("div", { class: "muted", text: md.note }) : null,
       el("div", { class: "row-end" }, [
         md.remove ? el("button", { type: "button", class: "danger", text: md.remove.label, onclick: () => { mut((s) => md.remove.run(s, Object.assign({}, cur))); closeSheet(); } }) : el("span"),

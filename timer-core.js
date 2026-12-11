@@ -390,6 +390,18 @@
     return { base: u.origin + path, pageId };
   }
 
+  // オンライン会議の名前（ボタンの文字）
+  function joinLabel(url) {
+    return /zoom\.us/i.test(url) ? "Zoom" : /teams\.microsoft/i.test(url) ? "Teams" : /meet\.google/i.test(url) ? "Meet" : /webex/i.test(url) ? "Webex" : "会議";
+  }
+  // 会議の記録から、その会議の予定（場所・URL）を探す
+  function meetingOf(state, date, entryOrId) {
+    const d = state.days[date];
+    if (!d) return null;
+    const id = typeof entryOrId === "string" ? entryOrId : entryOrId && entryOrId.meetingId;
+    return id ? d.meetings.find((x) => x.id === id) || null : null;
+  }
+
   // ---------- 業務の種類（チーム作業・DRE・NRE） ----------
   function workTypes(state) { return String(state.settings.workTypes || "").split(/[、,\n]+/).map((x) => x.trim()).filter(Boolean); }
   function defaultType(state) { return workTypes(state)[0] || ""; }
@@ -584,6 +596,7 @@
       const prev = old.get(key(e.title, e.start));
       const m = {
         id: uid(), title: e.title, start: e.start, end: e.end, origStart: e.start, origEnd: e.end, isBreak: !!e.isBreak,
+        location: e.location || "", joinUrl: /^https:\/\//.test(e.joinUrl || "") ? e.joinUrl : "",
         project: guessMeetingType(state, e.title), category: e.category || "", skip: false
       };
       if (!prev) { added++; return m; }
@@ -659,7 +672,7 @@
   g.NippoTimer = {
     MIN, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
-    parseConfluenceUrl, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
+    parseConfluenceUrl, joinLabel, meetingOf, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,
     resolve, summary, nippoText, mergeMeetings,
     KEEP_DAYS, addDays, compactDay, housekeep, pendingByMonth, todayPending, markSent
