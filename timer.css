@@ -320,10 +320,12 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .mt-check a { color: var(--accent); word-break: break-all; }
 .vt-time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* 進行中を目立たせる：上の欄は区分の色の枠と淡い地色（光らせない）。縦のタイムラインの進行中ログは、全体がほんの少し明るくなったり戻ったりする */
-.picker:not(.idle) { border: 2px solid var(--k, var(--c-work)); background: color-mix(in srgb, var(--k, var(--c-work)) 14%, var(--bg)); }
-.picker:not(.idle) .now-dot { width: 12px; height: 12px; }
-.picker:not(.idle):focus-within { background: var(--bg); }
+/* 進行中の表現は上の欄と縦のタイムラインでそろえる：区分の色で塗り、全体がほんの少し明るくなったり戻ったりする */
+.picker:not(.idle) { border-color: var(--k, var(--c-work)); background: var(--k, var(--c-work)); color: #fff; animation: live-blk 2.4s ease-in-out infinite; }
+.picker.k-work:not(.idle) { color: #10231c; }
+.picker:not(.idle) .now-dot { visibility: hidden; width: 0; margin-left: 4px; }
+.picker:not(.idle) .pick-toggle { color: inherit; opacity: .8; }
+.picker:not(.idle):focus-within { animation: none; color: var(--fg); background: var(--bg); }
 .vt-blk.live { animation: live-blk 2.4s ease-in-out infinite; }
 @keyframes live-blk { 0%, 100% { filter: none; } 50% { filter: brightness(1.12); } }
-@media (prefers-reduced-motion: reduce) { .vt-blk.live { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .picker:not(.idle), .vt-blk.live { animation: none; } }
