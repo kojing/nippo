@@ -605,7 +605,7 @@
     if (c.kind === "meeting") {
       const m = d.meetings.find((x) => x.id === c.id);
       if (!m) return null;
-      const inProgress = isToday && !m.skip && T.toMin(m.start) <= T.minOfDay(now) && T.minOfDay(now) < T.toMin(m.end);
+      const inProgress = isToday && !m.skip && !m.ended && T.toMin(m.start) <= T.minOfDay(now) && T.minOfDay(now) < T.toMin(m.end);
       return {
         status: inProgress ? "会議・進行中" : "会議（Outlook）",
         draft: { name: m.title, kind: "meeting", project: T.typeOf(S, m.project), start: m.start, end: m.end },

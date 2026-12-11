@@ -132,7 +132,7 @@
     const endAt = atMin(r.date, toMin(d.end));
     if (endAt > r.entry.a) cuts.push({ at: endAt, reason: "end" });
     d.meetings.forEach((m) => {
-      if (m.skip || m.allDay || m.isBreak || toMin(m.start) == null) return;
+      if (m.skip || m.ended || m.allDay || m.isBreak || toMin(m.start) == null) return;
       const at = atMin(r.date, toMin(m.start));
       if (at > r.entry.a) cuts.push({ at, reason: "meeting", title: m.title });
     });
@@ -183,7 +183,9 @@
     const m = minOfDay(now);
     const mt = d.meetings.find((x) => !x.skip && !x.allDay && !x.isBreak && toMin(x.start) <= m && m < toMin(x.end));
     if (!mt) return null;
-    const endAt = endMin != null ? Math.min(endMin, toMin(mt.end)) : Math.floor(m / (+state.settings.logRoundMin || 5)) * (+state.settings.logRoundMin || 5);
+    const u = +state.settings.logRoundMin || 5;
+    const endAt = Math.min(endMin != null ? endMin : Math.floor(m / u) * u, toMin(mt.end));
+    mt.ended = true;   // 途中で終えた印。同期し直しても、もう一度始まったり「会議中」と判断されたりしない
     if (endAt <= toMin(mt.start)) mt.skip = true;
     else mt.end = fromMin(endAt);
     return mt;
@@ -195,7 +197,7 @@
     const d = state.days[date];
     if (!d) return null;
     const m = minOfDay(now);
-    const mt = d.meetings.find((x) => !x.skip && !x.allDay && !x.isBreak && !x.started && toMin(x.start) <= m && m < toMin(x.end));
+    const mt = d.meetings.find((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && !x.started && toMin(x.start) <= m && m < toMin(x.end));
     if (!mt) return null;
     mt.started = true;
     const run = findRunning(state);
@@ -212,8 +214,8 @@
     // 会議の計測を止めたら、会議の終わりと記録の終わりを同じ時刻にする（ずれるとログが分かれて見える）
     let at = null;
     if (r.entry.meetingId) {
-      at = nearTs(state, now);
-      if (at <= r.entry.a) at = r.entry.a + logUnit(state);
+      // 切り捨てる（いまより後ろにすると、そのあいだ「会議中」のままになるため）。次に始める作業の開始とも同じ時刻になる
+      at = Math.max(floorTs(state, now), r.entry.a);
       const mt = endMeetingEarly(state, now, minOfDay(at));
       if (mt && !mt.skip) at = Math.min(at, atMin(r.date, toMin(mt.end)));
     }
@@ -229,7 +231,7 @@
     const d = state.days[dateStr(now)];
     if (!d) return null;
     const m = minOfDay(now);
-    return d.meetings.find((x) => !x.skip && !x.allDay && !x.isBreak && toMin(x.start) <= m && m < toMin(x.end)) || null;
+    return d.meetings.find((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && toMin(x.start) <= m && m < toMin(x.end)) || null;
   }
   // 編集画面から会議を別の区分にしたとき：会議は「出なかった」にして、過去の分は記録、これからの分は予約にする
   function convertMeeting(state, date, id, draft, now) {
@@ -618,7 +620,8 @@
       used.add(prev);
       const editedS = prev.start !== prev.origStart, editedE = prev.origEnd ? prev.end !== prev.origEnd : false;
       if (prev.origEnd && prev.origEnd !== e.end) changed++;
-      return Object.assign(m, { id: prev.id, skip: prev.skip, project: m.project, start: editedS ? prev.start : e.start, end: editedE ? prev.end : e.end });
+      // 始まった・途中で終えた印は引き継ぐ（消えると、同期のたびに会議がもう一度始まってしまう）
+      return Object.assign(m, { id: prev.id, skip: prev.skip, started: prev.started, ended: prev.ended, project: m.project, start: editedS || prev.ended ? prev.start : e.start, end: editedE || prev.ended ? prev.end : e.end });
     });
     const removed = oldFuture.filter((m) => !used.has(m)).length;
     d.meetings = kept.concat(next).sort((a, b) => toMin(a.start) - toMin(b.start));
