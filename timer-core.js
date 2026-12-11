@@ -581,6 +581,13 @@
     const incremental = fromMin != null && d.fetchedAt;
     const kept = incremental ? d.meetings.filter((m) => toMin(m.start) < fromMin) : [];
     const keptKeys = new Set(kept.map((m) => key(m.title, m.origStart)));
+    // すでにある会議にも、場所とオンライン会議のURLを入れ直す（読み込み方を変える前の会議にも付く）
+    valid.forEach((e) => {
+      const m = d.meetings.find((x) => key(x.title, x.origStart) === key(e.title, e.start));
+      if (!m) return;
+      if (e.location) m.location = e.location;
+      if (/^https:\/\//.test(e.joinUrl || "")) m.joinUrl = e.joinUrl;
+    });
     const oldFuture = incremental ? d.meetings.filter((m) => toMin(m.start) >= fromMin) : d.meetings;
     const old = new Map(d.meetings.map((m) => [key(m.title, m.origStart), m]));
     const seenKeys = new Set();   // 同じ予定が2回読まれても1つにする

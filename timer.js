@@ -242,27 +242,8 @@
     renderSyncTitle();
   }
 
-  // オンライン会議（Zoom など）の入口：進行中の会議か、10分以内に始まる会議にURLがあれば出す
-  function joinTarget(now) {
-    if (viewDate) return null;
-    const d = T.day(S, realToday()), m = T.minOfDay(now);
-    const run = T.findRunning(S);
-    const runMt = run && T.meetingOf(S, run.date, run.entry);
-    if (runMt && runMt.joinUrl) return runMt;
-    return d.meetings.filter((x) => !x.skip && x.joinUrl && T.toMin(x.start) - 10 <= m && m < T.toMin(x.end))
-      .sort((a, b) => T.toMin(a.start) - T.toMin(b.start))[0] || null;
-  }
-  function renderJoin(now) {
-    const mt = joinTarget(now), b = $("nJoin");
-    b.hidden = !mt;
-    if (!mt) return;
-    b.textContent = T.joinLabel(mt.joinUrl);
-    b.title = mt.title + " に入る（" + T.joinLabel(mt.joinUrl) + "）";
-    b.onclick = () => env.openUrl(mt.joinUrl);
-  }
   function renderNow() {
     const now = env.now();
-    renderJoin(now);
     if (env.demo && !viewDate) {   // 拡張ではバックグラウンドが1分ごとに行う。デモは毎秒確かめる
       const a = T.autoStop(S, now), b = T.autoMeeting(S, now);
       if (a || b) { env.save(S); render(); syncMsg(b ? "会議が始まりました：" + b.title : "「" + a.name + "」を " + T.clock(a.at) + " で止めました"); return; }
@@ -341,6 +322,12 @@
     const vt = $("vt"), sm = T.summary(S, today(), env.now());
     window.scrollTo({ top: vt.getBoundingClientRect().top + window.scrollY + (m - sm.r.lo) * PX - 120, behavior: "smooth" });
   }
+  // タイムラインの会議ブロックから、その会議の予定（場所・URL）を探す
+  function mtOf(x) {
+    if (x.type !== "meeting") return null;
+    const d = T.day(S, today());
+    return d.meetings.find((m) => m.id === x.ref) || (T.findEntry(S, x.ref) ? T.meetingOf(S, today(), T.findEntry(S, x.ref).entry) : null);
+  }
   function renderVT(sm) {
     const { segs, lo, hi, nowMin } = sm.r;
     const vt = $("vt");
@@ -370,8 +357,12 @@
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
       }, [
         el("span", { class: "vt-name", text: x.type === "gap" ? "" : x.type === "plan" ? x.name + "（予約・" + (((T.day(S, today()).plans || []).find((q) => q.id === x.ref) || {}).start < T.fromMin(nowMin) ? "まだ始めていません" : T.KIND_LABEL[x.kind]) + "）" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "") }),
-        el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) })
+        el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) + (mtOf(x) && mtOf(x).location ? "・" + mtOf(x).location : "") })
       ]);
+      // 会議にZoomなどのURLがあれば、ブロックに入るボタン（低いブロックは編集画面だけ）
+      const mt = mtOf(x);
+      if (mt && mt.joinUrl && h >= 40) blk.append(el("button", { type: "button", class: "vt-join", text: T.joinLabel(mt.joinUrl), title: mt.title + " に入る",
+        onclick: (ev) => { ev.stopPropagation(); env.openUrl(mt.joinUrl); } }));
       // 端が記録の開始・終了と一致するときだけ、つまんで動かせる
       if (f) {
         const ea = T.minOfDay(f.entry.a);
