@@ -483,18 +483,16 @@
     }
     const its = all.filter((x) => (!type || typeOf(state, x.project) === type) && x.minutes >= 1);
     const sec = (kind) => its.filter((x) => x.kind === kind);
-    const h = (min) => String(+(Math.max(u, Math.round(min / u) * u) / 60).toFixed(2));
-    // 区分ごとに合計時間を見出しにつけ、区分のあいだは1行あける（合計は各項目の丸めた時間の足し算）
+    // 区分ごとに合計時間を見出しにつけ、区分のあいだは1行あける（項目には時間を付けない。合計は各項目の丸めた時間の足し算）
     const hm = (min) => Math.max(u, Math.round(min / u) * u);
     const total = (list) => String(+(list.reduce((a, x) => a + hm(x.minutes), 0) / 60).toFixed(2));
     const lines = [];
-    [["meeting", "会議", true], ["think", "検討"], ["work", "作業"], ["talk", "相談"]].forEach(([k, label, withH]) => {
+    [["meeting", "会議"], ["think", "検討"], ["work", "作業"], ["talk", "相談"]].forEach(([k, label], i) => {
       const list = sec(k);
+      if (i) lines.push("");
       lines.push("■" + label + "（" + total(list) + "ｈ）");
-      list.forEach((x) => lines.push("　●" + x.name + (withH ? "（" + h(x.minutes) + "ｈ）" : "")));
-      lines.push("");
+      list.forEach((x) => lines.push("　●" + x.name));
     });
-    lines.push("■その他");
     return { text: lines.join("\n"), count: its.length, minutes: its.reduce((a, x) => a + x.minutes, 0) };
   }
 
