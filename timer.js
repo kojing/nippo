@@ -88,8 +88,22 @@
     const sm = T.summary(S, today(), env.now());
     const spent = new Map(sm.items.map((x) => [x.name, x.minutes]));
     const run = T.findRunning(S);
-    const opts = T.sortedTasks(S).filter((t) => (!q || t.name.toLowerCase().includes(q)) && (!pickKind || t.kind === pickKind))
-      .map((t) => ({ t, spent: spent.get(t.name) || 0, on: !!(run && run.entry.taskId === t.id) }));
+    // 区分を選んだら、その区分で入力したことのある名前（候補・過去のログ・会議）に絞る
+    let pool = T.sortedTasks(S);
+    if (pickKind) {
+      const used = new Map();
+      Object.keys(S.days).sort().reverse().forEach((dt) => {
+        const dd = S.days[dt];
+        dd.log.forEach((e) => { if (T.kindOf(e.kind) === pickKind && e.name && !used.has(e.name)) used.set(e.name, e); });
+        if (pickKind === "meeting") dd.meetings.forEach((m) => { if (!m.isBreak && !m.allDay && !used.has(m.title)) used.set(m.title, { name: m.title, project: m.project }); });
+      });
+      const byName = new Map(pool.map((t) => [t.name, t]));
+      pool = pool.filter((t) => t.kind === pickKind || used.has(t.name));
+      used.forEach((e, name) => { if (!pool.some((t) => t.name === name)) pool.push({ id: null, name, project: e.project || "", kind: pickKind, last: 0, hist: true }); });
+      pool = pool.map((t) => (byName.get(t.name) && t.kind !== pickKind ? Object.assign({}, t, { kind: pickKind }) : t));
+    }
+    const opts = pool.filter((t) => !q || t.name.toLowerCase().includes(q))
+      .map((t) => ({ t, spent: spent.get(t.name) || 0, on: !!(run && run.entry.name === t.name && T.kindOf(run.entry.kind) === t.kind) }));
     if (q && !S.tasks.some((t) => t.name.toLowerCase() === q && (!pickKind || t.kind === pickKind))) opts.unshift({ create: pick.value.trim(), kind: pickKind });
     else if (!q && pickKind) opts.unshift({ create: T.KIND_LABEL[pickKind], kind: pickKind, bare: true });
     // 今日の予約（まだ始めていないもの）をいちばん上に。早めに始められる
@@ -126,8 +140,8 @@
         el("span", { class: "nm", text: o.t.name }),
         el("span", { class: "ty-s", text: T.shortType(T.typeOf(S, o.t.project)) }),
         el("span", { class: "sp", text: o.on ? "計測中" : (o.spent ? T.dur(o.spent) : "") }),
-        el("button", { type: "button", class: "del" + (isArmed ? " armed" : ""), text: isArmed ? "消す" : "×", "aria-label": "候補から消す",
-          onmousedown: (e) => { e.preventDefault(); e.stopPropagation(); removeTask(o.t.id); } })
+        o.t.id ? el("button", { type: "button", class: "del" + (isArmed ? " armed" : ""), text: isArmed ? "消す" : "×", "aria-label": "候補から消す",
+          onmousedown: (e) => { e.preventDefault(); e.stopPropagation(); removeTask(o.t.id); } }) : el("span", { class: "del-sp" })
       ]);
     }) : [el("li", { class: "opt empty", text: "名前を入れて、区分を押すかEnterで始めます" })]));
     list.hidden = false;
@@ -137,7 +151,7 @@
   function choose(o) {
     if (o.plan) beginPlan(o.plan.id);
     else if (o.create) beginTask((s) => T.addTask(s, o.create, "", o.kind || "work"));
-    else if (!o.on) startTask(o.t);
+    else if (!o.on) beginTask((s) => { const t = T.addTask(s, o.t.name, o.t.project, o.t.kind); return Object.assign({}, t, { kind: o.t.kind, project: t.project }); });
     pick.value = ""; hi = 0; closeList(); pick.blur();
   }
   // ×を押すと「消す」に変わり、もう一度押すと候補から消す（ログは残る）
@@ -526,40 +540,118 @@
     return i;
   }
 
+  // ---------- 同じ編集画面：記録（進行中・過去）・予約・会議・未入力 ----------
+  // どれも「時刻・名前・区分・業務の種類」を同じ形で編集し、保存で反映する。止められるものには停止ボタンを出す
+  function blockModel(c, date) {
+    const d = T.day(S, date), now = env.now();
+    const isToday = date === realToday();
+    if (c.kind === "entry") {
+      const f = T.findEntry(S, c.id);
+      if (!f) return null;
+      const e = f.entry, live = e.b == null;
+      return {
+        status: live ? (e.meetingId ? "会議・進行中" : "進行中") : "記録",
+        draft: { name: e.name, kind: T.kindOf(e.kind), project: T.typeOf(S, e.project), start: T.clock(e.a), end: live ? "" : T.clock(e.b) },
+        live,
+        save: (s, dr) => {
+          const ee = T.findEntry(s, e.id).entry;
+          if (dr.name !== ee.name) { const t = T.addTask(s, dr.name, dr.project, dr.kind); T.applyEntryTask(s, e.id, Object.assign({}, t, { kind: dr.kind, project: dr.project })); }
+          T.setEntryKind(s, e.id, dr.kind);
+          T.setEntryType(s, e.id, dr.project);
+          const patch = { a: T.atMin(f.date, T.toMin(dr.start)) };
+          if (!live && dr.end) patch.b = T.atMin(f.date, T.toMin(dr.end));
+          T.updateEntry(s, e.id, patch);
+        },
+        remove: { label: "削除", run: (s) => T.deleteEntry(s, e.id) },
+        stop: live ? (s) => T.stopMeeting(s, env.now()) : null
+      };
+    }
+    if (c.kind === "plan") {
+      const p = c.id ? (d.plans || []).find((x) => x.id === c.id) : null;
+      if (c.id && !p) return null;
+      const overdue = p && !p.started && isToday && T.toMin(p.start) <= T.minOfDay(now);
+      return {
+        status: p ? (p.started ? "予約・開始済み" : overdue ? "予約・まだ始めていません" : "予約") : "予約する",
+        draft: p ? { name: p.name, kind: T.kindOf(p.kind), project: T.typeOf(S, p.project), start: p.start, end: p.end } : { name: "", kind: "think", project: T.defaultType(S), start: c.start, end: c.end },
+        save: (s, dr) => T.savePlan(s, date, Object.assign(p ? { id: p.id, started: p.started } : {}, dr)),
+        remove: p ? { label: "削除", run: (s) => T.deletePlan(s, date, p.id) } : null,
+        startNow: p && !p.started && isToday ? () => beginPlan(p.id) : null
+      };
+    }
+    if (c.kind === "meeting") {
+      const m = d.meetings.find((x) => x.id === c.id);
+      if (!m) return null;
+      const inProgress = isToday && !m.skip && T.toMin(m.start) <= T.minOfDay(now) && T.minOfDay(now) < T.toMin(m.end);
+      return {
+        status: inProgress ? "会議・進行中" : "会議（Outlook）",
+        draft: { name: m.title, kind: "meeting", project: T.typeOf(S, m.project), start: m.start, end: m.end },
+        save: (s, dr) => {
+          if (dr.kind !== "meeting") { T.convertMeeting(s, date, m.id, dr, env.now()); return; }
+          const mm = T.day(s, date).meetings.find((x) => x.id === m.id);
+          Object.assign(mm, { title: dr.name, start: dr.start, end: dr.end });
+          if (T.typeOf(s, mm.project) !== dr.project) T.setMeetingType(s, date, m.id, dr.project);
+        },
+        remove: { label: "出なかった", run: (s) => { T.day(s, date).meetings.find((x) => x.id === m.id).skip = true; } },
+        stop: inProgress ? (s) => { const r = T.findRunning(s); if (r && r.entry.meetingId === m.id) T.stopMeeting(s, env.now()); else T.endMeetingEarly(s, env.now()); } : null,
+        note: "同じ会議（定例の別の回も）は、次から同じ業務の種類になります"
+      };
+    }
+    if (c.kind === "gap") {
+      return {
+        status: "未入力",
+        draft: { name: "", kind: "work", project: T.defaultType(S), start: T.fromMin(c.a), end: T.fromMin(c.b) },
+        save: (s, dr) => { const t = T.addTask(s, dr.name, dr.project, dr.kind); T.assignGap(s, date, T.atMin(date, T.toMin(dr.start)), T.atMin(date, T.toMin(dr.end)), Object.assign({}, t, { kind: dr.kind, project: dr.project })); },
+        remove: { label: "離席にする", run: (s, dr) => T.assignGap(s, date, T.atMin(date, T.toMin(dr.start)), T.atMin(date, T.toMin(dr.end)), { id: null, name: "離席", kind: "away" }) }
+      };
+    }
+    return null;
+  }
+  function blockSheet(c, kids) {
+    const date = today();
+    const md = blockModel(c, date);
+    if (!md) { closeSheet(); return false; }
+    const cur = c.draft = c.draft || md.draft;
+    const nm = el("input", { type: "text", class: "name-input", placeholder: c.kind === "gap" ? "何をしていましたか？" : "名前", list: "blockNames", "aria-label": "名前" });
+    nm.value = cur.name;
+    nm.oninput = () => {
+      cur.name = nm.value;
+      const t = S.tasks.find((x) => x.name === nm.value.trim());
+      if (t && c.kind !== "meeting") { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); refreshSheet(); const n = $("sheet").querySelector(".name-input"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+    };
+    const names = el("datalist", { id: "blockNames" }, T.sortedTasks(S).map((t) => el("option", { value: t.name })));
+    const ts = (v, set) => { const i = el("input", { type: "time", step: "300" }); i.value = v; i.onchange = () => i.value && set(i.value); return i; };
+    const save = () => {
+      cur.name = nm.value.trim();
+      if (!cur.name) { nm.focus(); return; }
+      if (cur.end && T.toMin(cur.end) <= T.toMin(cur.start)) return;
+      mut((s) => md.save(s, Object.assign({}, cur)));
+      closeSheet();
+    };
+    nm.onkeydown = (ev) => { if (ev.key === "Enter" && !ev.isComposing) save(); };
+    kids.push(
+      el("div", { class: "sheet-head" }, [el("span", { class: "st" + (md.live || /進行中/.test(md.status) ? " live" : ""), text: md.status })]),
+      el("div", { class: "times" }, [ts(cur.start, (v) => { cur.start = v; }), el("span", { text: "〜" }), md.live ? el("span", { class: "muted", text: "いま" }) : ts(cur.end, (v) => { cur.end = v; })]),
+      nm, names,
+      kindChips(cur.kind, (k) => { cur.kind = k; refreshSheet(); }),
+      typeChips(cur.project, (t) => { cur.project = t; refreshSheet(); }),
+      md.note ? el("div", { class: "muted", text: md.note }) : null,
+      el("div", { class: "row-end" }, [
+        md.remove ? el("button", { type: "button", class: "danger", text: md.remove.label, onclick: () => { mut((s) => md.remove.run(s, Object.assign({}, cur))); closeSheet(); } }) : el("span"),
+        el("div", { class: "row-actions" }, [
+          md.stop ? el("button", { type: "button", class: "stop-btn", text: "■ 停止", onclick: () => { mut((s) => { md.save(s, Object.assign({}, cur, { name: cur.name || md.draft.name })); md.stop(s); }); closeSheet(); } }) : null,
+          md.startNow ? el("button", { type: "button", text: "▶ いま開始", onclick: () => { closeSheet(); md.startNow(); } }) : null,
+          el("button", { type: "button", class: "primary", text: "保存", onclick: save })
+        ])
+      ]));
+    return true;
+  }
+
   function refreshSheet() {
     const c = sheetCtx, sh = $("sheet"), date = today();
     if (!c) return;
     const kids = [];
-    if (c.kind === "plan") {
-      const date = today();
-      const d = T.day(S, date);
-      const p = c.id ? (d.plans || []).find((x) => x.id === c.id) : null;
-      if (c.id && !p) return closeSheet();
-      const cur = c.draft = c.draft || (p ? { name: p.name, kind: p.kind, project: p.project, start: p.start, end: p.end } : { name: "", kind: "think", project: T.defaultType(S), start: c.start, end: c.end });
-      const nm = el("input", { type: "text", class: "name-input", placeholder: "予約する検討・作業の名前", list: "planNames", "aria-label": "名前" });
-      nm.value = cur.name;
-      nm.oninput = () => { cur.name = nm.value; const t = S.tasks.find((x) => x.name === nm.value.trim()); if (t) { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); refreshSheet(); nm.focus(); } };
-      const names = el("datalist", { id: "planNames" }, T.sortedTasks(S).map((t) => el("option", { value: t.name })));
-      const ts = (v, set) => { const i = el("input", { type: "time", step: "300" }); i.value = v; i.onchange = () => i.value && set(i.value); return i; };
-      const save = () => {
-        const v = nm.value.trim();
-        if (!v) { nm.focus(); return; }
-        if (T.toMin(cur.end) <= T.toMin(cur.start)) return;
-        mut((s) => T.savePlan(s, date, Object.assign(p ? { id: p.id } : {}, { name: v, kind: cur.kind, project: cur.project, start: cur.start, end: cur.end })));
-        closeSheet();
-      };
-      nm.onkeydown = (ev) => { if (ev.key === "Enter" && !ev.isComposing) save(); };
-      kids.push(el("h3", { text: p ? "予約" : "予約する" }),
-        el("div", { class: "times" }, [ts(cur.start, (v) => { cur.start = v; }), el("span", { text: "〜" }), ts(cur.end, (v) => { cur.end = v; })]),
-        nm, names,
-        kindChips(cur.kind, (k) => { cur.kind = k; refreshSheet(); }),
-        typeChips(cur.project, (t) => { cur.project = t; refreshSheet(); }),
-        el("div", { class: "muted", text: "開始時刻になったら知らせます。始めるのは手動で、早めに始めることもできます。終わりの時刻で止まります" }),
-        el("div", { class: "row-end" }, [
-          p ? el("button", { type: "button", class: "danger", text: "削除", onclick: () => { mut((s) => T.deletePlan(s, date, p.id)); closeSheet(); } }) : el("span"),
-          p && !p.started && date === realToday() ? el("button", { type: "button", text: "いま開始", onclick: () => { closeSheet(); beginPlan(p.id); } }) : null,
-          el("button", { type: "button", class: "primary", text: "保存", onclick: save })
-        ]));
+    if (c.kind === "plan" || c.kind === "gap" || c.kind === "entry" || c.kind === "meeting") {
+      if (!blockSheet(c, kids)) return;
     } else if (c.kind === "extend") {
       const d = T.day(S, realToday());
       kids.push(el("h3", { text: "終業時刻（" + d.end + "）を過ぎています" }),
@@ -569,72 +661,6 @@
           mut((s) => { T.day(s, realToday()).end = t; if (c.planId) T.startPlan(s, c.planId, env.now()); else T.start(s, c.make(s), env.now()); });
         } }))),
         el("div", { class: "row-end" }, [el("span"), el("button", { type: "button", text: "やめる", onclick: closeSheet })]));
-    } else if (c.kind === "gap") {
-      // 未入力：予約と同じ入力（時刻・名前・区分・業務の種類）で記録する
-      const cur = c.draft = c.draft || { name: "", kind: "work", project: T.defaultType(S), start: T.fromMin(c.a), end: T.fromMin(c.b) };
-      const nm = el("input", { type: "text", class: "name-input", placeholder: "何をしていましたか？", list: "gapNames", "aria-label": "名前" });
-      nm.value = cur.name;
-      nm.oninput = () => { cur.name = nm.value; const t = S.tasks.find((x) => x.name === nm.value.trim()); if (t) { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); refreshSheet(); nm.focus(); } };
-      const names = el("datalist", { id: "gapNames" }, T.sortedTasks(S).map((t) => el("option", { value: t.name })));
-      const ts = (v, set) => { const i = el("input", { type: "time", step: "300" }); i.value = v; i.onchange = () => i.value && set(i.value); return i; };
-      const save = () => {
-        const v = nm.value.trim();
-        if (!v) { nm.focus(); return; }
-        if (T.toMin(cur.end) <= T.toMin(cur.start)) return;
-        mut((s) => {
-          const t = T.addTask(s, v, cur.project, cur.kind);
-          T.assignGap(s, date, T.atMin(date, T.toMin(cur.start)), T.atMin(date, T.toMin(cur.end)), Object.assign({}, t, { kind: cur.kind, project: cur.project }));
-        });
-        closeSheet();
-      };
-      nm.onkeydown = (ev) => { if (ev.key === "Enter" && !ev.isComposing) save(); };
-      kids.push(el("h3", { text: "未入力を記録する" }),
-        el("div", { class: "times" }, [ts(cur.start, (v) => { cur.start = v; }), el("span", { text: "〜" }), ts(cur.end, (v) => { cur.end = v; })]),
-        nm, names,
-        kindChips(cur.kind, (k) => { cur.kind = k; refreshSheet(); }),
-        typeChips(cur.project, (t) => { cur.project = t; refreshSheet(); }),
-        el("div", { class: "row-end" }, [
-          el("button", { type: "button", text: "離席にする", onclick: () => { mut((s) => T.assignGap(s, date, T.atMin(date, T.toMin(cur.start)), T.atMin(date, T.toMin(cur.end)), { id: null, name: "離席", kind: "away" })); closeSheet(); } }),
-          el("button", { type: "button", class: "primary", text: "保存", onclick: save })
-        ]));
-    } else if (c.kind === "entry") {
-      const f = T.findEntry(S, c.id);
-      if (!f) return closeSheet();
-      const e = f.entry;
-      const end = e.b == null ? env.now() : e.b;
-      // 業務内容：名前を変える（候補にあればその作業に付け替え、なければ新しい候補にする）
-      const nm = el("input", { type: "text", class: "name-input", "aria-label": "業務内容", list: "taskNames" });
-      nm.value = e.name;
-      nm.onchange = () => {
-        const v = nm.value.trim();
-        if (!v || v === e.name) return;
-        mut((s) => { const t = T.addTask(s, v, e.project, e.kind); T.applyEntryTask(s, e.id, Object.assign({}, t, { kind: e.kind })); });
-      };
-      nm.onkeydown = (ev) => { if (ev.key === "Enter" && !ev.isComposing) nm.blur(); };
-      const names = el("datalist", { id: "taskNames" }, T.sortedTasks(S).map((t) => el("option", { value: t.name })));
-      kids.push(el("div", { class: "muted", text: T.clock(e.a) + "–" + (e.b == null ? "いま" : T.clock(e.b)) + "・" + T.dur((end - e.a) / T.MIN) }),
-        nm, names,
-        kindChips(e.kind, (k) => mut((s) => T.setEntryKind(s, e.id, k))),
-        typeChips(T.typeOf(S, e.project), (t) => mut((s) => T.setEntryType(s, e.id, t))),
-        el("div", { class: "row-end" }, [
-          el("button", { type: "button", class: "danger", text: "削除", onclick: () => { mut((s) => T.deleteEntry(s, e.id)); closeSheet(); } }),
-          el("button", { type: "button", class: "primary", text: "閉じる", onclick: () => { if (nm.value.trim() !== e.name) nm.onchange(); closeSheet(); } })
-        ]));
-    } else if (c.kind === "meeting") {
-      const d = T.day(S, date);
-      const m = d.meetings.find((x) => x.id === c.id);
-      if (!m) return closeSheet();
-      const upd = (patch) => mut((s) => Object.assign(T.day(s, date).meetings.find((x) => x.id === c.id), patch));
-      kids.push(el("h3", { text: m.title }),
-        el("div", { class: "muted", text: "Outlookの予定" + (m.category ? "・" + m.category : "") }),
-        typeChips(T.typeOf(S, m.project), (t) => mut((s) => T.setMeetingType(s, date, m.id, t))),
-        el("div", { class: "muted", text: "同じ会議（定例の別の回も）は次から同じ種類になります" }),
-        el("div", { class: "times" }, [timeInput(m.start, (v) => upd({ start: v })), el("span", { text: "〜" }), timeInput(m.end, (v) => upd({ end: v }))]),
-        el("label", { class: "inline" }, [(() => { const cb = el("input", { type: "checkbox" }); cb.checked = !!m.skip; cb.onchange = () => upd({ skip: cb.checked }); return cb; })(), "出なかった（残り時間から引かない）"]),
-        el("div", { class: "row-end" }, [
-          el("button", { type: "button", text: "作業ボタンにする", onclick: () => { mut((s) => { T.addTask(s, m.title, m.project); Object.assign(T.day(s, date).meetings.find((x) => x.id === c.id), { skip: true }); }); closeSheet(); } }),
-          el("button", { type: "button", class: "primary", text: "閉じる", onclick: closeSheet })
-        ]));
     } else if (c.kind === "task") {
       const t = S.tasks.find((x) => x.id === c.id);
       if (!t) return closeSheet();
@@ -649,7 +675,7 @@
           el("button", { type: "button", class: "primary", text: "閉じる", onclick: closeSheet })
         ]));
     }
-    sh.replaceChildren(...kids);
+    sh.replaceChildren(...kids.filter(Boolean));
   }
 
   // ---------- Outlook・日報 ----------

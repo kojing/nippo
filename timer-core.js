@@ -115,7 +115,7 @@
     if (lastEnd > a) a = lastEnd;
     d.confirmed = true;
     // 同じ作業にすぐ戻ったら、前の記録をつなげて続ける
-    const prev = d.log.find((e) => e.b === a && (task.id ? e.taskId === task.id : e.name === task.name));
+    const prev = d.log.find((e) => e.b === a && (task.id ? e.taskId === task.id : e.name === task.name) && e.kind === kindOf(task.kind) && (e.project || "") === (task.project || "") && !e.meetingId && !e.planId);
     if (prev) { prev.b = null; if (task.id) { const t = state.tasks.find((x) => x.id === task.id); if (t) t.last = now; } return prev; }
     const kind = kindOf(task.kind);
     const e = { id: uid(), kind, taskId: task.id || null, name: task.name, project: task.project || "", a, b: null };
@@ -204,10 +204,37 @@
     return mt;
   }
   // 会議の計測を止めたとき：会議は「いま」で終わったことにする
+  // 今の記録を止める。会議なら会議はいまで終わり、予約なら予約の残りは空き時間になる
   function stopMeeting(state, now) {
     const r = findRunning(state);
-    if (r && r.entry.meetingId) endMeetingEarly(state, now);
-    return stop(state, now);
+    if (!r) return null;
+    if (r.entry.meetingId) endMeetingEarly(state, now);
+    const e = stop(state, now);
+    if (e && e.planId) {
+      const p = (state.days[r.date].plans || []).find((x) => x.id === e.planId);
+      if (p && e.b != null) { const m = minOfDay(e.b); if (m < toMin(p.end)) p.end = fromMin(Math.max(toMin(p.start) + 5, m)); }
+    }
+    return e;
+  }
+  // いま進行中の会議（Outlookの予定）を返す
+  function currentMeeting(state, now) {
+    const d = state.days[dateStr(now)];
+    if (!d) return null;
+    const m = minOfDay(now);
+    return d.meetings.find((x) => !x.skip && !x.allDay && !x.isBreak && toMin(x.start) <= m && m < toMin(x.end)) || null;
+  }
+  // 編集画面から会議を別の区分にしたとき：会議は「出なかった」にして、過去の分は記録、これからの分は予約にする
+  function convertMeeting(state, date, id, draft, now) {
+    const d = day(state, date);
+    const mt = d.meetings.find((x) => x.id === id);
+    if (!mt) return;
+    mt.skip = true;
+    const a = toMin(draft.start), b = toMin(draft.end);
+    const nm = dateStr(now) === date ? minOfDay(now) : (date < dateStr(now) ? 24 * 60 : 0);
+    const t = addTask(state, draft.name, draft.project, draft.kind);
+    if (a < nm) d.log.push({ id: uid(), kind: kindOf(draft.kind), taskId: t ? t.id : null, name: draft.name, project: draft.project, a: atMin(date, a), b: atMin(date, Math.min(b, Math.floor(nm))), override: true });
+    if (b > nm) savePlan(state, date, { name: draft.name, kind: draft.kind, project: draft.project, start: fromMin(Math.max(a, Math.ceil(nm / 5) * 5)), end: draft.end });
+    sortLog(d);
   }
   function savePlan(state, date, plan) {
     const d = day(state, date);
@@ -630,7 +657,7 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     parseConfluenceUrl, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,
