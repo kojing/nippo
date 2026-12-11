@@ -329,7 +329,7 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .picker:not(.idle) .now-dot { visibility: hidden; width: 0; margin-left: 4px; }
 .picker:not(.idle) .pick-toggle { color: inherit; opacity: .8; }
 .picker:not(.idle), .vt-blk.live {
-  background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.2) 0 8px, transparent 8px 16px);
+  background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.11) 0 8px, transparent 8px 16px);
   background-size: 45.25px 45.25px;
   animation: live-stripe 1.8s linear infinite;
 }

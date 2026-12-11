@@ -338,7 +338,8 @@
       if (x.type === "free" || x.b - x.a < 1) continue;
       const h = (x.b - x.a) * PX;
       const f = x.ref && x.type !== "gap" && x.type !== "lunch" ? T.findEntry(S, x.ref) : null;
-      const live = f && f.entry.b == null && x.b >= Math.floor(nowMin);
+      // 進行中：止めていない記録、または計測中の会議（会議の区間は会議のIDで記録とつながる）。表現は上の欄と同じ
+      const live = !x.future && x.b >= Math.floor(nowMin) && ((f && f.entry.b == null) || (run && run.entry.b == null && run.entry.meetingId && x.type === "meeting" && x.ref === run.entry.meetingId));
       const blk = el("div", {
         class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.future ? " future" : "") + (live ? " live" : "") + (h < 40 ? " thin" : "") + (h < 16 ? " tiny" : ""),
         style: "top:" + y(x.a) + ";height:" + Math.max(2, h - 1).toFixed(1) + "px",
