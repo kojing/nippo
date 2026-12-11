@@ -259,7 +259,10 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 
 /* オンカーソル：ふちを付けて前に出す。低いブロックは名前と時刻を吹き出しで出す */
 .vt-blk { transition: box-shadow .12s, filter .12s; }
-.vt-blk:hover { z-index: 6; box-shadow: 0 0 0 2px var(--fg), 0 4px 12px rgba(0,0,0,.18); filter: brightness(1.04); }
+/* カーソルを合わせたときの縁は、そのブロックの区分の色（少しだけ文字色を混ぜて背景から浮かせる） */
+.vt-blk.c-work, .vt-blk.c-misc { --kc: var(--c-work); } .vt-blk.c-think { --kc: var(--c-think); } .vt-blk.c-talk { --kc: var(--c-talk); } .vt-blk.c-meeting { --kc: var(--c-meeting); }
+.vt-blk.c-away { --kc: var(--c-away); } .vt-blk.c-lunch, .vt-blk.c-break { --kc: var(--c-break); } .vt-blk.c-plan { --kc: var(--k, var(--c-think)); }
+.vt-blk:hover { z-index: 6; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px color-mix(in srgb, var(--kc, var(--fg)) 80%, var(--fg)), 0 4px 12px rgba(0,0,0,.18); filter: brightness(1.04); }
 .vt-blk.c-gap:hover { box-shadow: 0 0 0 2px var(--c-gap), 0 4px 12px rgba(0,0,0,.18); }
 .vt-blk.thin:hover::after {
   content: attr(data-label); position: absolute; left: 6px; bottom: calc(100% + 6px); z-index: 12; pointer-events: none;

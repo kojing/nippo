@@ -231,7 +231,7 @@
       $("hero").classList.remove("over");
       $("mSub").textContent = sm.totals.gap ? "未入力 " + T.dur(sm.totals.gap) : "未入力なし";
     } else {
-      $("heroLabel").textContent = "作業に使える";
+      $("heroLabel").textContent = "残り作業時間";
       $("mUsable").textContent = T.dur(sm.usable);
       $("hero").classList.toggle("over", sm.afterEnd);
       const sub = [sm.afterEnd ? "終業時刻を過ぎました" : d.end + " まで " + T.dur(sm.untilEnd)];
