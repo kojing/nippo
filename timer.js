@@ -599,7 +599,7 @@
       if (c.id && !p) return null;
       const overdue = p && !p.started && isToday && T.toMin(p.start) <= T.minOfDay(now);
       return {
-        status: p ? (p.started ? "予約・計測したことあり" : overdue ? "予約・まだ始めていません" : "予約") : "予約する",
+        status: p ? (overdue ? "予約・まだ始めていません" : "予約") : "予約する",
         draft: p ? { name: p.name, kind: T.kindOf(p.kind), project: T.typeOf(S, p.project), start: p.start, end: p.end } : { name: "", kind: "think", project: T.defaultType(S), start: c.start, end: c.end },
         save: (s, dr) => T.savePlan(s, date, Object.assign(p ? { id: p.id, started: p.started } : {}, dr)),
         remove: p ? { label: "削除", run: (s) => T.deletePlan(s, date, p.id) } : null,
