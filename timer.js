@@ -242,7 +242,6 @@
     renderPrompts();
     renderNow();
     renderTasks();
-    renderTimeline(sm);
     renderVT(sm);
     renderNippo();
     const t = sm.totals;
@@ -302,24 +301,6 @@
   function prompt(text, buttons) {
     return el("div", { class: "prompt" }, [el("div", { text }),
       el("div", { class: "chips" }, buttons.map(([t, fn]) => el("button", { type: "button", text: t, onclick: fn })))]);
-  }
-
-  function renderTimeline(sm) {
-    const { segs, lo, hi, nowMin } = sm.r;
-    const span = hi - lo || 1;
-    const pct = (m) => (100 * (m - lo) / span).toFixed(3) + "%";
-    const tl = $("timeline");
-    const nodes = segs.filter((x) => x.type !== "free").map((x) => el("div", {
-      class: "seg c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.future ? " future" : ""),
-      style: "left:" + pct(x.a) + ";width:" + (100 * (x.b - x.a) / span).toFixed(3) + "%",
-      title: T.fromMin(x.a) + "–" + T.fromMin(x.b) + " " + (x.name || ""),
-      onclick: () => openLogAt(x.a)
-    }));
-    if (nowMin > lo && nowMin < hi) nodes.push(el("div", { class: "now-line", style: "left:" + pct(nowMin) }));
-    tl.replaceChildren(...nodes);
-    const hrs = [];
-    for (let h = Math.ceil(lo / 60); h * 60 <= hi; h++) if ((h * 60 - lo) / span > 0.03 && (hi - h * 60) / span > 0.03) hrs.push(el("span", { style: "left:" + pct(h * 60), text: String(h) }));
-    $("tlHours").replaceChildren(...hrs);
   }
 
   // ---------- 縦のタイムライン（ログの編集） ----------
