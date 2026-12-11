@@ -702,26 +702,31 @@
   }
   $("fOutlook").onclick = readOutlook;
   // 日報：アイコンを押すと種類ごとのメニューが開き、選んだ種類をコピーする
+  // 日報：アイコンを押すとメニュー。種類ごと（プロジェクト業務・DRE・NRE）と、予約も含めた全部
   function renderNippo() {
     const menu = $("copyMenu");
     if (menu.hidden) return;
     const date = today(), now = env.now();
-    menu.replaceChildren(el("div", { class: "copy-head", text: "日報にコピー・" + T.dateLabel(date) }), ...T.workTypes(S).map((t) => {
-      const r = T.nippoReport(S, date, t, now);
-      return el("button", { type: "button", role: "menuitem", class: "copy-item" + (r.count ? "" : " none"), onclick: async () => {
-        await env.copy(T.nippoReport(S, today(), t, env.now()).text);
+    const item = (label, type, opts, cls) => {
+      const r = T.nippoReport(S, date, type, now, opts);
+      return el("button", { type: "button", role: "menuitem", class: "copy-item" + (r.count ? "" : " none") + (cls ? " " + cls : ""), onclick: async () => {
+        const x = T.nippoReport(S, today(), type, env.now(), opts);
+        await env.copy(x.text);
         closeCopy();
-        syncMsg(T.shortType(t) + " をコピーしました");
-      } }, [el("b", { text: T.shortType(t) }), el("small", { text: r.count ? r.count + "件・" + T.dur(r.minutes) : "なし" })]);
-    }));
+        syncMsg(label + " をコピーしました");
+      } }, [el("b", { text: label }), el("small", { text: r.count ? r.count + "件・" + T.dur(r.minutes) : "なし" })]);
+    };
+    menu.replaceChildren(el("div", { class: "copy-head", text: "日報にコピー・" + T.dateLabel(date) }),
+      ...T.workTypes(S).map((t) => item(T.shortType(t), t, null)),
+      item("予約含む全て", "", { withPlans: true }, "all"));
   }
   function closeCopy() { $("copyMenu").hidden = true; $("fCopyBtn").setAttribute("aria-expanded", "false"); }
-  // コピー：種類（プロジェクト業務・DRE・NRE）をまとめて、これからの会議と予約も含める
-  $("fCopyBtn").onclick = async (e) => {
+  $("fCopyBtn").onclick = (e) => {
     e.stopPropagation();
-    const r = T.nippoReport(S, today(), "", env.now(), { withPlans: true });
-    await env.copy(r.text);
-    syncMsg("日報をコピーしました（予約を含む " + r.count + "件）");
+    const m = $("copyMenu");
+    m.hidden = !m.hidden;
+    $("fCopyBtn").setAttribute("aria-expanded", String(!m.hidden));
+    renderNippo();
   };
   document.addEventListener("click", (e) => { if (!e.target.closest(".copy-wrap")) closeCopy(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCopy(); });
