@@ -244,6 +244,10 @@
 
   function renderNow() {
     const now = env.now();
+    if (env.demo && !viewDate) {   // 拡張ではバックグラウンドが1分ごとに行う。デモは毎秒確かめる
+      const a = T.autoStop(S, now), b = T.autoMeeting(S, now);
+      if (a || b) { env.save(S); render(); syncMsg(b ? "会議が始まりました：" + b.title : "「" + a.name + "」を " + T.clock(a.at) + " で止めました"); return; }
+    }
     const run = T.findRunning(S);
     $("picker").classList.toggle("idle", !run);
     if (run) {

@@ -4,6 +4,7 @@
   const T = window.NippoTimer;
   const KEY = "nippo-timer-demo";
   let mem = null;
+  let offset = 0;   // デモ用：時刻を進めた分（ミリ秒）
   const listeners = [];
   const read = () => { try { const v = localStorage.getItem(KEY); return v ? JSON.parse(v) : mem; } catch (e) { return mem; } };
   const write = (s) => { mem = JSON.parse(JSON.stringify(s)); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
@@ -57,7 +58,7 @@
 
   window.TimerEnv = {
     demo: true,
-    now: () => Date.now(),
+    now: () => Date.now() + offset,
     load: async () => { let s = read(); if (!s || !s.days || !s.days[T.dateStr(Date.now())]) { s = seed(); write(s); } return T.normalize(s); },
     save: async (s) => { write(s); },
     onChange: (fn) => listeners.push(fn),
@@ -86,6 +87,20 @@
     pushNow: async () => { throw new Error("プレビューでは送れません"); },
     openUrl: () => {},
     testConfluence: async () => { throw new Error("プレビューでは接続を確認できません"); },
+    // デモ用：2分後に始まる30分の会議を入れる（会議の自動開始と停止を試す）
+    demoAddMeeting: async () => {
+      const s = T.normalize(read());
+      const now = Date.now() + offset, date = T.dateStr(now), m = Math.floor(T.minOfDay(now));
+      const st = Math.min(24 * 60 - 35, Math.ceil((m + 2) / 5) * 5);
+      const d = T.day(s, date);
+      d.meetings.push({ id: T.uid(), title: "テスト会議", start: T.fromMin(st), end: T.fromMin(st + 30), origStart: T.fromMin(st), origEnd: T.fromMin(st + 30), isBreak: false, project: T.defaultType(s), category: "会議", skip: false });
+      if (T.toMin(d.end) < st + 40) d.end = T.fromMin(Math.min(24 * 60 - 5, st + 40));
+      write(s);
+      listeners.forEach((fn) => fn(T.normalize(read())));
+      return T.fromMin(st);
+    },
+    // デモ用：時刻を進める
+    demoAdvance: (min) => { offset += min * 60000; listeners.forEach((fn) => fn(T.normalize(read()))); },
     reset: () => { try { localStorage.removeItem(KEY); } catch (e) {} mem = null; location.reload(); }
   };
 })();
