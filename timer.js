@@ -340,7 +340,7 @@
       const f = x.ref && x.type !== "gap" && x.type !== "lunch" ? T.findEntry(S, x.ref) : null;
       const live = f && f.entry.b == null && x.b >= Math.floor(nowMin);
       const blk = el("div", {
-        class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.future ? " future" : "") + (h < 40 ? " thin" : "") + (h < 16 ? " tiny" : ""),
+        class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.future ? " future" : "") + (live ? " live" : "") + (h < 40 ? " thin" : "") + (h < 16 ? " tiny" : ""),
         style: "top:" + y(x.a) + ";height:" + Math.max(2, h - 1).toFixed(1) + "px",
         "data-label": (x.type === "gap" ? "未入力" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "")) + "　" + T.fromMin(x.a) + "–" + T.fromMin(x.b) + "・" + T.dur(x.b - x.a),
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }

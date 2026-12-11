@@ -319,3 +319,12 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .mt-check .none { color: var(--muted); }
 .mt-check a { color: var(--accent); word-break: break-all; }
 .vt-time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 進行中を目立たせる：区分の色の枠と淡い地色、外側がゆっくり明滅する。縦のタイムラインの進行中のログも同じ間隔で明滅 */
+.picker:not(.idle) { border: 2px solid var(--k, var(--c-work)); background: color-mix(in srgb, var(--k, var(--c-work)) 14%, var(--bg)); animation: live-glow 2.4s ease-in-out infinite; }
+.picker:not(.idle) .now-dot { width: 12px; height: 12px; }
+.picker:not(.idle):focus-within { animation: none; background: var(--bg); }
+.vt-blk.live { animation: live-blk 2.4s ease-in-out infinite; box-shadow: 0 0 0 2px color-mix(in srgb, var(--fg) 55%, transparent); z-index: 2; }
+@keyframes live-glow { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--k, var(--c-work)) 0%, transparent); } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--k, var(--c-work)) 28%, transparent); } }
+@keyframes live-blk { 0%, 100% { filter: none; } 50% { filter: brightness(1.25) saturate(1.15); } }
+@media (prefers-reduced-motion: reduce) { .picker:not(.idle), .vt-blk.live { animation: none; } }
