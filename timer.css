@@ -296,7 +296,6 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 
 .vt-join { position: absolute; right: 8px; top: 6px; z-index: 3; padding: 3px 10px; border-radius: 6px; border: 0; background: #2d8cff; color: #fff; font-size: 12px; font-weight: 600; }
 .vt-join:hover { background: #1a73e8; }
-.vt-blk.c-meeting .vt-name, .vt-blk.c-meeting .vt-time { padding-right: 64px; }
 /* これからの会議・昼休みは、透明にせず淡い色で（中のボタンが薄くならないように） */
 .vt-blk.future.c-meeting { opacity: 1; background: color-mix(in srgb, var(--c-meeting) 42%, var(--bg)); color: color-mix(in srgb, var(--c-meeting) 60%, var(--fg)); }
 .vt-blk.future.c-lunch { opacity: 1; background: color-mix(in srgb, var(--c-break) 45%, var(--bg)); }
@@ -319,3 +318,4 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .mt-check li b { font-weight: 600; }
 .mt-check .none { color: var(--muted); }
 .mt-check a { color: var(--accent); word-break: break-all; }
+.vt-time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

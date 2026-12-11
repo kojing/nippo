@@ -364,13 +364,9 @@
         "data-label": (x.type === "gap" ? "未入力" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "")) + "　" + T.fromMin(x.a) + "–" + T.fromMin(x.b) + "・" + T.dur(x.b - x.a),
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
       }, [
-        el("span", { class: "vt-name", text: x.type === "gap" ? "" : x.type === "plan" ? x.name + "（予約・" + (((T.day(S, today()).plans || []).find((q) => q.id === x.ref) || {}).start < T.fromMin(nowMin) ? "まだ始めていません" : T.KIND_LABEL[x.kind]) + "）" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "") }),
+        el("span", { class: "vt-name", text: x.type === "gap" ? "" : x.type === "plan" ? x.name + "（予約・" + (((T.day(S, today()).plans || []).find((q) => q.id === x.ref) || {}).start < T.fromMin(nowMin) ? "まだ始めていません" : T.KIND_LABEL[x.kind]) + "）" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + mtOf(x).location : "") }),
         el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) + (mtOf(x) && mtOf(x).location ? "・" + mtOf(x).location : "") })
       ]);
-      // 会議にZoomなどのURLがあれば、ブロックに入るボタン（低いブロックは編集画面だけ）
-      const mt = mtOf(x);
-      if (mt && mt.joinUrl && h >= 40) blk.append(el("button", { type: "button", class: "vt-join", text: T.joinLabel(mt.joinUrl), title: mt.title + " に入る",
-        onclick: (ev) => { ev.stopPropagation(); env.openUrl(mt.joinUrl); } }));
       // 端が記録の開始・終了と一致するときだけ、つまんで動かせる
       if (f) {
         const ea = T.minOfDay(f.entry.a);
@@ -691,10 +687,6 @@
       nm, names,
       kindChips(cur.kind, (k) => { cur.kind = k; refreshSheet(); }),
       typeChips(cur.project, (t) => { cur.project = t; refreshSheet(); }),
-      md.place || md.join ? el("div", { class: "place" }, [
-        md.place ? el("span", { class: "muted", text: "場所：" + md.place }) : null,
-        md.join ? el("button", { type: "button", class: "join-btn", text: T.joinLabel(md.join) + "に入る", onclick: () => env.openUrl(md.join) }) : null
-      ]) : null,
       md.note ? el("div", { class: "muted", text: md.note }) : null,
       el("div", { class: "row-end" }, [
         md.remove ? el("button", { type: "button", class: "danger", text: md.remove.label, onclick: () => { mut((s) => md.remove.run(s, Object.assign({}, cur))); closeSheet(); } }) : el("span"),
