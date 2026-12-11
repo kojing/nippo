@@ -70,11 +70,19 @@
   // ---------- 作業 ----------
   // 作業を始める。終業時刻を過ぎていたら、先に終了時刻を延ばすか聞く
   // 作業を始める。会議中なら会議は早く終わったことにする。終業時刻を過ぎていたら、先に終了時刻を延ばすか聞く
-  function beginTask(make) {
+  // 会議中に別のものを始めると会議は終わってしまうので、先に確かめる
+  function confirmMeeting(go, ok) {
+    const mt = !ok && T.currentMeeting(S, env.now());
+    if (mt) { openSheet({ kind: "inMeeting", title: mt.title, go }); return true; }
+    return false;
+  }
+  function beginTask(make, ok) {
+    if (confirmMeeting(() => beginTask(make, true), ok)) return;
     if (!isPast() && T.afterEnd(S, env.now())) { openSheet({ kind: "extend", make }); return; }
     mut((s) => { T.endMeetingEarly(s, env.now()); T.start(s, make(s), env.now()); });
   }
-  function beginPlan(id) {
+  function beginPlan(id, ok) {
+    if (confirmMeeting(() => beginPlan(id, true), ok)) return;
     if (!isPast() && T.afterEnd(S, env.now())) { const p = (T.day(S, realToday()).plans || []).find((x) => x.id === id); if (p) openSheet({ kind: "extend", make: () => p, planId: id }); return; }
     mut((s) => T.startPlan(s, id, env.now()));
   }
@@ -581,6 +589,8 @@
         },
         remove: { label: "削除", run: (s) => T.deleteEntry(s, e.id) },
         stop: live ? (s) => T.stopMeeting(s, env.now()) : null,
+        // 過去の記録：同じ名前・区分・業務の種類で、いまから新しく始める（今日だけ）
+        startNow: !live && isToday && T.kindOf(e.kind) !== "meeting" && e.kind !== "away" ? () => beginTask((s) => { const t = T.addTask(s, e.name, e.project, e.kind); return Object.assign({}, t, { kind: T.kindOf(e.kind), project: e.project }); }) : null,
         place: (T.meetingOf(S, f.date, e) || {}).location || "", join: (T.meetingOf(S, f.date, e) || {}).joinUrl || ""
       };
     }
@@ -589,11 +599,11 @@
       if (c.id && !p) return null;
       const overdue = p && !p.started && isToday && T.toMin(p.start) <= T.minOfDay(now);
       return {
-        status: p ? (p.started ? "予約・開始済み" : overdue ? "予約・まだ始めていません" : "予約") : "予約する",
+        status: p ? (p.started ? "予約・計測したことあり" : overdue ? "予約・まだ始めていません" : "予約") : "予約する",
         draft: p ? { name: p.name, kind: T.kindOf(p.kind), project: T.typeOf(S, p.project), start: p.start, end: p.end } : { name: "", kind: "think", project: T.defaultType(S), start: c.start, end: c.end },
         save: (s, dr) => T.savePlan(s, date, Object.assign(p ? { id: p.id, started: p.started } : {}, dr)),
         remove: p ? { label: "削除", run: (s) => T.deletePlan(s, date, p.id) } : null,
-        startNow: p && !p.started && isToday ? () => beginPlan(p.id) : null
+        startNow: p && isToday ? () => beginPlan(p.id) : null
       };
     }
     if (c.kind === "meeting") {
@@ -703,6 +713,11 @@
     const kids = [];
     if (c.kind === "plan" || c.kind === "gap" || c.kind === "entry" || c.kind === "meeting") {
       if (!blockSheet(c, kids)) return;
+    } else if (c.kind === "inMeeting") {
+      kids.push(el("h3", { text: "会議中です：" + c.title }),
+        el("div", { class: "muted", text: "始めると、この会議はいまで終わったことになります" }),
+        el("div", { class: "row-end" }, [el("button", { type: "button", text: "やめる", onclick: closeSheet }),
+          el("button", { type: "button", class: "primary", text: "会議を終えて始める", onclick: () => { closeSheet(); c.go(); } })]));
     } else if (c.kind === "extend") {
       const d = T.day(S, realToday());
       kids.push(el("h3", { text: "終業時刻（" + d.end + "）を過ぎています" }),
