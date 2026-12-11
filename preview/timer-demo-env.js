@@ -56,14 +56,19 @@
     return list;
   }
 
+  async function demoEvents(date) {
+    await new Promise((r) => setTimeout(r, 600));
+    return window.TimerEnv._unused(date);
+  }
   window.TimerEnv = {
     demo: true,
     now: () => Date.now() + offset,
     load: async () => { let s = read(); if (!s || !s.days || !s.days[T.dateStr(Date.now())]) { s = seed(); write(s); } return T.normalize(s); },
     save: async (s) => { write(s); },
     onChange: (fn) => listeners.push(fn),
-    fetchEvents: async (date) => {
-      await new Promise((r) => setTimeout(r, 600));
+    fetchEvents: async (date) => { const evs = await demoEvents(date); evs.source = "own"; return evs; },
+    _unused: async (date) => {
+      if (false) await 0;
       const d = (read() || {}).days || {};
       const td = T.dateStr(Date.now());
       if (date === T.addDays(td, 2)) return [{ title: "午前休", allDay: true, category: "" }, { title: "UI定例 #14", start: "15:00", end: "16:00", category: "会議" }];

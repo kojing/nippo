@@ -753,12 +753,16 @@
         const meets = rest.filter((e) => !workCats.includes(e.category));
         rest.filter((e) => workCats.includes(e.category) && !e.allDay && (from == null || T.toMin(e.start) >= from)).forEach((e) => T.addTask(s, e.title, e.project));
         r = T.mergeMeetings(s, date, meets, from);
+        const dd = T.day(s, date);
+        dd.fetchSource = evs.source || "";   // own：自分の予定表／screen：画面の表示から
       });
       const via = evs.source === "screen" ? "（画面から：他の人の予定が混ざることがあります）" : "";
-      if (!r.incremental) syncMsg("予定を " + T.day(S, date).meetings.length + "件 読みました" + via);
+      const ms = T.day(S, date).meetings;
+      const placeNote = "・場所あり " + ms.filter((m) => m.location).length + "件・URLあり " + ms.filter((m) => m.joinUrl).length + "件";
+      if (!r.incremental) syncMsg("予定を " + ms.length + "件 読みました" + placeNote + via);
       else {
         const parts = [r.added && "追加 " + r.added, r.changed && "変更 " + r.changed, r.removed && "削除 " + r.removed].filter(Boolean);
-        syncMsg((parts.length ? T.fromMin(from) + " 以降：" + parts.join("・") : "変更はありません") + via);
+        syncMsg((parts.length ? T.fromMin(from) + " 以降：" + parts.join("・") : "変更はありません") + placeNote + via);
       }
     } catch (e) {
       syncMsg(e.code === "OUTLOOK_LOGIN" ? "Outlookにログインしてください" : "読めませんでした");
@@ -856,8 +860,21 @@
   document.querySelectorAll("[data-theme-v]").forEach((b) => {
     b.onclick = () => mut((s) => { s.settings.theme = b.dataset.themeV; applyTheme(s.settings.theme); });
   });
+  // 読み込んだ会議の確認：場所とオンライン会議のURLが取れているか
+  function renderMeetingCheck() {
+    const date = today(), d = T.day(S, date);
+    $("mtSource").textContent = !d.fetchedAt ? "この日はまだOutlookから読み込んでいません（右上の同期のアイコン）"
+      : T.dateLabel(date) + "・" + T.clock(d.fetchedAt) + " に読み込み（" + (d.fetchSource === "screen" ? "画面の表示から。場所やURLが取れないことがあります" : d.fetchSource === "own" ? "自分の予定表から" : "読み込み方は不明") + "）";
+    const ms = d.meetings.filter((m) => !m.allDay);
+    $("mtCheck").replaceChildren(...(ms.length ? ms.map((m) => el("li", {}, [
+      el("b", { text: m.start + " " + m.title + (m.skip ? "（出なかった）" : "") }),
+      el("span", { class: m.location ? "" : "none", text: "場所：" + (m.location || "なし") }),
+      m.joinUrl ? el("a", { href: m.joinUrl, target: "_blank", rel: "noopener", text: T.joinLabel(m.joinUrl) + "：" + m.joinUrl.replace(/^https:\/\//, "").slice(0, 40) + (m.joinUrl.length > 48 ? "…" : "") }) : el("span", { class: "none", text: "URL：なし" })
+    ])) : [el("li", { class: "none", text: "会議はありません" })]));
+  }
   function renderSettings() {
     applyTheme(S.settings.theme);
+    if (!$("settingsCard").hidden) renderMeetingCheck();
     document.querySelectorAll("[data-theme-v]").forEach((b) => { const on = (S.settings.theme || "") === b.dataset.themeV; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
     if ($("settingsCard").hidden) return;
     // 種類ごとの「自動で入れる文字」（会議の件名・作業名に含まれていたらその種類にする）

@@ -310,3 +310,12 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .pv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .pv-chip { font-size: 12px; padding: 2px 9px; border-radius: 999px; color: var(--k); background: color-mix(in srgb, var(--k) 14%, transparent); }
 .pv-chip.pv-ty { color: var(--fg); background: var(--surface); }
+
+/* 編集画面・プレビューは、画面の下から少し浮かせる */
+.sheet { left: 10px; right: 10px; bottom: 16px; border-radius: 16px; box-shadow: 0 10px 32px rgba(0,0,0,.22); max-height: calc(100vh - 80px); }
+
+.mt-check { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 12px; }
+.mt-check li { display: grid; gap: 1px; padding: 6px 8px; border-radius: 8px; background: var(--surface); }
+.mt-check li b { font-weight: 600; }
+.mt-check .none { color: var(--muted); }
+.mt-check a { color: var(--accent); word-break: break-all; }
