@@ -529,12 +529,13 @@
   $("sheetBack").onclick = closeSheet;
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && sheetCtx) closeSheet(); });
 
+  // 未入力はすぐ編集画面。記録・予約・会議は、まず中身のプレビュー（右上の「編集」で編集画面へ）
   function openSegSheet(x) {
-    if (x.type === "plan") return openSheet({ kind: "plan", id: x.ref });
+    if (x.type === "plan") return openSheet({ kind: "plan", id: x.ref, view: true });
     if (x.type === "gap") openSheet({ kind: "gap", a: x.a, b: x.b });
-    else if (x.type === "meeting" && !T.findEntry(S, x.ref)) openSheet({ kind: "meeting", id: x.ref });
-    else if (x.type === "lunch") { if (x.ref === "lunch") { $("hoursCard").hidden = false; render(); $("hoursCard").scrollIntoView({ behavior: "smooth" }); } else openSheet({ kind: "meeting", id: x.ref }); }
-    else if (x.ref) openSheet({ kind: "entry", id: x.ref });
+    else if (x.type === "meeting" && !T.findEntry(S, x.ref)) openSheet({ kind: "meeting", id: x.ref, view: true });
+    else if (x.type === "lunch") { if (x.ref === "lunch") { $("hoursCard").hidden = false; render(); $("hoursCard").scrollIntoView({ behavior: "smooth" }); } else openSheet({ kind: "meeting", id: x.ref, view: true }); }
+    else if (x.ref) openSheet({ kind: "entry", id: x.ref, view: true });
   }
   function openTaskSheet(id) { openSheet({ kind: "task", id }); }
 
@@ -624,10 +625,38 @@
     }
     return null;
   }
+  // プレビュー：名前・時刻・区分・業務の種類（会議なら場所とZoom）。止める・始めるはここからもできる
+  function blockPreview(c, md, kids) {
+    const dr = md.draft;
+    const k = T.kindOf(dr.kind);
+    const len = dr.start && (dr.end || md.live) ? (md.live ? T.minOfDay(env.now()) : T.toMin(dr.end)) - T.toMin(dr.start) : 0;
+    kids.push(
+      el("div", { class: "sheet-head" }, [
+        el("span", { class: "st" + (md.live || /進行中/.test(md.status) ? " live" : ""), text: md.status }),
+        el("button", { type: "button", class: "edit-btn", "aria-label": "編集", onclick: () => { c.view = false; c.draft = null; refreshSheet(); } }, [
+          (() => { const d = document.createElement("span"); d.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2.5l2.5 2.5L6 12.5H3.5V10z"/><path d="M9.5 4l2.5 2.5"/></svg>'; return d.firstChild; })(),
+          "編集"])
+      ]),
+      el("div", { class: "pv-name" }, [el("span", { class: "pv-dot k-" + k }), el("b", { text: dr.name || "（名前なし）" })]),
+      el("div", { class: "pv-meta" }, [
+        el("span", { text: dr.start + "–" + (md.live ? "いま" : dr.end) + (len > 0 ? "・" + T.dur(len) : "") }),
+        el("span", { class: "pv-chip k-" + k, text: T.KIND_LABEL[k] }),
+        el("span", { class: "pv-chip pv-ty", text: T.shortType(dr.project) })
+      ]),
+      md.place || md.join ? el("div", { class: "place" }, [
+        el("span", { class: "muted", text: md.place ? "場所：" + md.place : "" }),
+        md.join ? el("button", { type: "button", class: "join-btn", text: T.joinLabel(md.join) + "に入る", onclick: () => env.openUrl(md.join) }) : null
+      ]) : null,
+      md.stop || md.startNow ? el("div", { class: "row-end" }, [el("span"), el("div", { class: "row-actions" }, [
+        md.stop ? el("button", { type: "button", class: "stop-btn", text: "■ 停止", onclick: () => { mut((s) => md.stop(s)); closeSheet(); } }) : null,
+        md.startNow ? el("button", { type: "button", class: "primary", text: "▶ いま開始", onclick: () => { closeSheet(); md.startNow(); } }) : null
+      ])]) : null);
+  }
   function blockSheet(c, kids) {
     const date = today();
     const md = blockModel(c, date);
     if (!md) { closeSheet(); return false; }
+    if (c.view) { blockPreview(c, md, kids); return true; }
     const cur = c.draft = c.draft || md.draft;
     const nm = el("input", { type: "text", class: "name-input", placeholder: c.kind === "gap" ? "何をしていましたか？" : "名前", list: "blockNames", "aria-label": "名前" });
     nm.value = cur.name;

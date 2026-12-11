@@ -300,3 +300,13 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 /* これからの会議・昼休みは、透明にせず淡い色で（中のボタンが薄くならないように） */
 .vt-blk.future.c-meeting { opacity: 1; background: color-mix(in srgb, var(--c-meeting) 42%, var(--bg)); color: color-mix(in srgb, var(--c-meeting) 60%, var(--fg)); }
 .vt-blk.future.c-lunch { opacity: 1; background: color-mix(in srgb, var(--c-break) 45%, var(--bg)); }
+
+/* プレビュー */
+.sheet-head { justify-content: space-between; }
+.edit-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: 999px; font-size: 12px; }
+.pv-name { display: flex; align-items: center; gap: 10px; }
+.pv-name b { font-size: 18px; line-height: 1.35; }
+.pv-dot { width: 12px; height: 12px; border-radius: 4px; flex: none; background: var(--k); }
+.pv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.pv-chip { font-size: 12px; padding: 2px 9px; border-radius: 999px; color: var(--k); background: color-mix(in srgb, var(--k) 14%, transparent); }
+.pv-chip.pv-ty { color: var(--fg); background: var(--surface); }
