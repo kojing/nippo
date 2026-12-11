@@ -22,7 +22,7 @@
       } catch (e) {
         if (e.code === "OUTLOOK_LOGIN") throw e;
         console.warn("自分の予定表を読めなかったので画面から読みます", e);
-        const r = await env.outlook.fetchDates([date], data.settings);
+        const r = await env.outlook.fetchDates([date], data.settings, null, { closeCreated: true });   // 拡張が開いたタブは閉じる
         const evs = C.buildEvents(r.byDate[date] || [], data.settings, data.learned, date);
         evs.source = "screen";
         return evs;

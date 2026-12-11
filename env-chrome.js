@@ -94,11 +94,33 @@
     if (d.state === "calendar" || d.state === "outlook") return d.tab;
     if (d.state === "login") throw codedError("OUTLOOK_LOGIN", "Outlookにログインしていません", d.tab);
     const tab = await chrome.tabs.create({ url: C.calendarUrl(C.todayStr(), "day"), active: false });
+    tab._created = true;   // 拡張が開いたタブ（読み終えたら閉じられるように）
     await waitComplete(tab.id);
     await sleep(800);
     const now = await chrome.tabs.get(tab.id);
+    now._created = true;
     if (C.classifyTabUrl(now.url) === "login") throw codedError("OUTLOOK_LOGIN", "Outlookにログインしていません", now);
     return now;
+  }
+  // Outlookのタブがなければ、目立たないように最小化したウィンドウで開き、読み終えたら閉じる
+  async function withOutlookTab(fn) {
+    const d = await detect();
+    if (d.state === "calendar" || d.state === "outlook") return fn(d.tab, false);
+    if (d.state === "login") throw codedError("OUTLOOK_LOGIN", "Outlookにログインしていません", d.tab);
+    const url = C.calendarUrl(C.todayStr(), "day");
+    let tab, close;
+    try {
+      const win = await chrome.windows.create({ url, state: "minimized", focused: false });
+      tab = win.tabs[0]; close = () => chrome.windows.remove(win.id).catch(() => {});
+    } catch (e) {
+      tab = await chrome.tabs.create({ url, active: false }); close = () => chrome.tabs.remove(tab.id).catch(() => {});
+    }
+    try {
+      await waitComplete(tab.id);
+      const now = await chrome.tabs.get(tab.id);
+      if (C.classifyTabUrl(now.url) === "login") throw codedError("OUTLOOK_LOGIN", "Outlookにログインしていません", now);
+      return await fn(now, true);
+    } finally { await close(); }
   }
   async function loadAndScrape(tabId, url, s) {
     const tab = await navigate(tabId, url);
@@ -121,8 +143,12 @@
     return last;
   }
   // 週ビューで読み、日付が読めない表示なら自動で1日ずつに切り替える
-  async function fetchDates(dates, s, onProgress) {
+  async function fetchDates(dates, s, onProgress, opts) {
     const tab = await ensureOutlookTab();
+    try { return await fetchDatesIn(tab, dates, s, onProgress); }
+    finally { if (opts && opts.closeCreated && tab._created) await chrome.tabs.remove(tab.id).catch(() => {}); }
+  }
+  async function fetchDatesIn(tab, dates, s, onProgress) {
     const host = new URL(tab.url).hostname;
     const remaining = new Set(dates);
     const byDate = {};
@@ -152,9 +178,21 @@
   }
 
   // 自分の予定表だけを読む：Outlookのタブからサインイン情報を借り、calendarView を拡張から呼ぶ
-  async function fetchOwnDay(date) {
-    const tab = await ensureOutlookTab();
-    const toks = (await run(tab.id, C.readOwaTokens).catch(() => null)) || [];
+  // Outlookのタブがなければ一時的に開き、読み終えたら閉じる
+  function fetchOwnDay(date) {
+    return withOutlookTab(async (tab, fresh) => {
+      // 開いたばかりのタブは、サインイン情報が入るまで少し待つ
+      let toks = [];
+      const until = Date.now() + (fresh ? 25000 : 0);
+      do {
+        toks = (await run(tab.id, C.readOwaTokens).catch(() => null)) || [];
+        if (toks.length || Date.now() >= until) break;
+        await sleep(1500);
+      } while (true);
+      return ownDayWith(toks, date);
+    });
+  }
+  async function ownDayWith(toks, date) {
     if (!toks.length) throw codedError("OWN_NONE", "Outlookのサインイン情報が見つかりません");
     toks.sort((a, b) => (b.calendars - a.calendars) || (a.api === "outlook" ? -1 : 1));
     let lastErr = null;

@@ -1,5 +1,6 @@
 /* 業務カウントダウン：バッジ・ポモドーロの通知・離席の検出 */
-importScripts("timer-core.js", "confluence.js", "timer-sync.js");
+self.window = self;   // 日報アシスタントの共通コードは window を前提にしている
+importScripts("core.js", "nippo-adapter.js", "confluence.js", "sync.js", "env-chrome.js", "timer-core.js", "timer-sync.js");
 const T = self.NippoTimer;
 const KEY = "timer";
 
@@ -11,6 +12,36 @@ function setup() {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
   chrome.alarms.create("tick", { periodInMinutes: 1 });
   chrome.alarms.create("archive", { periodInMinutes: 60, delayInMinutes: 1 });
+  chrome.alarms.create("outlook", { periodInMinutes: 5, delayInMinutes: 1 });   // 設定の間隔（15分など）が来たかを5分ごとに確かめる
+}
+
+// Outlookと定期的に同期：自分の予定表だけを読み、いま以降の予定を入れ直す
+// Outlookのタブがなければ最小化したウィンドウで一時的に開き、読み終えたら閉じる（画面から読むやり方は使わない）
+let outlookBusy = false;
+async function outlookSync() {
+  if (outlookBusy) return;
+  let s = await load();
+  const every = +s.settings.outlookEvery || 0;
+  const now = Date.now();
+  if (!every || (s.outlookTry && now - s.outlookTry < (every - 1) * T.MIN)) return;
+  const date = T.dateStr(now), d = T.day(s, date);
+  const m = T.minOfDay(now);
+  if ((d.leave && d.leave.kind === "full") || m < T.toMin(d.start) - 60 || m > T.toMin(d.end)) return;   // 勤務時間の前後だけ
+  outlookBusy = true;
+  try {
+    s.outlookTry = now; await save(s);
+    const env = self.NippoEnv, C = self.NippoCore;
+    const data = await self.NippoSync.loadLocal(env);
+    const r = await env.outlook.fetchOwnDay(date);
+    const evs = C.buildEventsFromItems(r.items, data.settings, data.learned, date);
+    evs.source = "own";
+    s = await load();                    // 読んでいる間の変更を消さない
+    const res = T.applyOutlook(s, date, evs, Date.now());
+    s.outlookNote = { at: Date.now(), text: res.text, changed: res.changedAny };
+    await save(s);
+  } catch (e) {
+    console.warn("Outlookと同期できませんでした", e);
+  } finally { outlookBusy = false; }
 }
 chrome.runtime.onInstalled.addListener(setup);
 chrome.runtime.onStartup.addListener(setup);
@@ -120,7 +151,7 @@ chrome.notifications.onButtonClicked.addListener(async (id, idx) => {
   await save(s);
 });
 
-chrome.alarms.onAlarm.addListener((a) => a.name === "archive" ? archive() : refresh());
+chrome.alarms.onAlarm.addListener((a) => a.name === "archive" ? archive() : a.name === "outlook" ? outlookSync() : refresh());
 chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch[KEY]) refresh(T.normalize(ch[KEY].newValue)); });
 
 // 離席：作業中にPCから離れていたら、戻ったときにサイドパネルで聞く

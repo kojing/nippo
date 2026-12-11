@@ -28,7 +28,7 @@
       settings: {
         start: "09:30", end: "18:30", lunch: true, lunchStart: "12:00", lunchEnd: "13:00",
         pomo: false, focusMin: 25, logRoundMin: 5, viewPageId: "", cfBase: "", theme: "",
-        leaveFull: "全休、一日休、終日休、有給、有休、年休、休暇、代休、振休、特休", leaveAm: "午前休、午前半休、AM休", leavePm: "午後休、午後半休、PM休", workTypes: "プロジェクト業務、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, workCats: "制作、作業"
+        leaveFull: "全休、一日休、終日休、有給、有休、年休、休暇、代休、振休、特休", leaveAm: "午前休、午前半休、AM休", leavePm: "午後休、午後半休、PM休", workTypes: "プロジェクト業務、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, outlookEvery: "15", workCats: "制作、作業"
       },
       tasks: [],
       days: {},
@@ -587,6 +587,26 @@
 
   // 会議（日報アシスタントの buildEvents の結果）を取り込む。手で付けた欠席・時刻の修正は残す
   // fromMin を渡すと、その時刻より前に始まる会議はそのままにして、それ以降だけを同期する
+  // Outlookから読んだ予定を反映する（パネルのボタンと、バックグラウンドの定期同期で共通）
+  // その日初めてなら全部、2回目以降は「いま」以降だけを入れ直す。結果の短い説明も返す
+  function applyOutlook(state, date, evs, now) {
+    const workCats = String(state.settings.workCats || "").split(/[、,\s]+/).filter(Boolean);
+    const first = !day(state, date).fetchedAt || date !== dateStr(now);
+    const from = first ? null : Math.floor(minOfDay(now));
+    const rest = applyDayEvents(state, date, evs);   // お昼・休みは勤務時間に反映
+    const meets = rest.filter((e) => !workCats.includes(e.category));
+    rest.filter((e) => workCats.includes(e.category) && !e.allDay && (from == null || toMin(e.start) >= from)).forEach((e) => addTask(state, e.title, e.project));
+    const r = mergeMeetings(state, date, meets, from);
+    const d = day(state, date);
+    d.fetchSource = evs.source || "";   // own：自分の予定表／screen：画面の表示から
+    const via = evs.source === "screen" ? "（画面から：他の人の予定が混ざることがあります）" : "";
+    const ms = d.meetings;
+    const placeNote = "・場所あり " + ms.filter((m) => m.location).length + "件・URLあり " + ms.filter((m) => m.joinUrl).length + "件";
+    const parts = [r.added && "追加 " + r.added, r.changed && "変更 " + r.changed, r.removed && "削除 " + r.removed].filter(Boolean);
+    const text = !r.incremental ? "予定を " + ms.length + "件 読みました" + placeNote + via
+      : (parts.length ? fromMin(from) + " 以降：" + parts.join("・") : "変更はありません") + placeNote + via;
+    return Object.assign(r, { text, changedAny: !r.incremental || parts.length > 0 });
+  }
   function mergeMeetings(state, date, events, fromMin) {
     const d = day(state, date);
     const key = (title, start) => title + "|" + start;
@@ -691,7 +711,7 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     parseConfluenceUrl, joinLabel, meetingOf, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,

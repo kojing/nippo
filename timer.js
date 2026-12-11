@@ -49,7 +49,13 @@
     if (sheetCtx) refreshSheet();
     await env.save(S);
   }
-  env.onChange((s) => { S = s; render(); if (sheetCtx) refreshSheet(); });
+  let lastNote = (S.outlookNote && S.outlookNote.at) || 0;   // 開いた時点より後の同期だけを知らせる
+  env.onChange((s) => {
+    S = s; render(); if (sheetCtx) refreshSheet();
+    // バックグラウンドの定期同期で予定が変わったら知らせる
+    const n = S.outlookNote;
+    if (n && n.at > lastNote) { if (n.changed) syncMsg("Outlookと同期：" + n.text); lastNote = n.at; renderSyncTitle(); }
+  });
 
   // ---------- 勤務時間 ----------
   function renderHours(d) {
@@ -733,26 +739,9 @@
     try {
       const date = today();
       const evs = await env.fetchEvents(date);
-      const workCats = String(S.settings.workCats || "").split(/[、,\s]+/).filter(Boolean);
-      const first = !T.day(S, date).fetchedAt || date !== realToday();
-      const from = first ? null : Math.floor(T.minOfDay(env.now()));
       let r;
-      await mut((s) => {
-        const rest = T.applyDayEvents(s, date, evs);   // お昼・休みは勤務時間に反映
-        const meets = rest.filter((e) => !workCats.includes(e.category));
-        rest.filter((e) => workCats.includes(e.category) && !e.allDay && (from == null || T.toMin(e.start) >= from)).forEach((e) => T.addTask(s, e.title, e.project));
-        r = T.mergeMeetings(s, date, meets, from);
-        const dd = T.day(s, date);
-        dd.fetchSource = evs.source || "";   // own：自分の予定表／screen：画面の表示から
-      });
-      const via = evs.source === "screen" ? "（画面から：他の人の予定が混ざることがあります）" : "";
-      const ms = T.day(S, date).meetings;
-      const placeNote = "・場所あり " + ms.filter((m) => m.location).length + "件・URLあり " + ms.filter((m) => m.joinUrl).length + "件";
-      if (!r.incremental) syncMsg("予定を " + ms.length + "件 読みました" + placeNote + via);
-      else {
-        const parts = [r.added && "追加 " + r.added, r.changed && "変更 " + r.changed, r.removed && "削除 " + r.removed].filter(Boolean);
-        syncMsg((parts.length ? T.fromMin(from) + " 以降：" + parts.join("・") : "変更はありません") + placeNote + via);
-      }
+      await mut((s) => { r = T.applyOutlook(s, date, evs, env.now()); });
+      syncMsg(r.text);
     } catch (e) {
       syncMsg(e.code === "OUTLOOK_LOGIN" ? "Outlookにログインしてください" : "読めませんでした");
       console.warn(e);
@@ -804,7 +793,7 @@
 
   // ---------- 設定 ----------
   $("hSettings").onclick = () => { $("settingsCard").hidden = !$("settingsCard").hidden; $("hSettings").classList.toggle("on", !$("settingsCard").hidden); $("hSettings").classList.toggle("on", !$("settingsCard").hidden); render(); if (!$("settingsCard").hidden) $("settingsCard").scrollIntoView({ behavior: "smooth" }); };
-  const SET = { sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sIdle: "idleMin", sRound: "roundMin", sLogRound: "logRoundMin", sWorkCats: "workCats", sTypes: "workTypes", sLeaveFull: "leaveFull", sLeaveAm: "leaveAm", sLeavePm: "leavePm", sReport: "reportPageId", sView: "viewPageId" };
+  const SET = { sEvery: "outlookEvery", sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sIdle: "idleMin", sRound: "roundMin", sLogRound: "logRoundMin", sWorkCats: "workCats", sTypes: "workTypes", sLeaveFull: "leaveFull", sLeaveAm: "leaveAm", sLeavePm: "leavePm", sReport: "reportPageId", sView: "viewPageId" };
   const CHK = { sLunch: "lunch", sAuto: "autoOutlook" };
   async function renderArchive() {
     const pend = Object.values(T.pendingByMonth(S)).reduce((n, m) => n + Object.keys(m).length, 0);
