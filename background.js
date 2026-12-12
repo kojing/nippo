@@ -84,13 +84,19 @@ async function refresh(s) {
   // 会議の3分前に知らせる（会議名・場所。Zoomなどがあれば入るボタン）
   const soon = T.meetingsSoon(s, now, 3);
   soon.forEach((m) => { m.soonNotified = m.start; });
+  // 開始時刻になったら「時間です」（会議も予約も）
+  const starting = T.meetingsStarting(s, now);
+  starting.forEach((m) => { m.nowNotified = m.start; m.soonNotified = m.start; });
   // 予約の時間になったら知らせる（始めるのは手動）
   const due = T.duePlans(s, now).filter((p) => !p.notified);
   due.forEach((p) => { p.notified = true; });
-  if (cut || met || soon.length || due.length) {
+  if (cut || met || soon.length || starting.length || due.length) {
     await save(s);   // 保存すると onChanged でもう一度 refresh が呼ばれる（バッジはそこで直す）
-    soon.forEach((m) => notify("meet:" + m.id, "会議が始まります：" + m.title, m.location || "", m.joinUrl ? [T.joinLabel(m.joinUrl) + "に入る"] : []));
-    due.forEach((p) => notify("plan:" + p.id, "予約の時間です：" + p.name, "", ["開始する"]));
+    // 会議は本文に場所、入口があれば「Zoomに入る」。同じIDなので「時間です」は3分前の通知を置き換える
+    const meet = (m, title) => notify("meet:" + m.id, title + m.title, m.location || "", m.joinUrl ? [T.joinLabel(m.joinUrl) + "に入る"] : []);
+    soon.forEach((m) => meet(m, "会議が始まります："));
+    starting.forEach((m) => meet(m, "時間です："));
+    due.forEach((p) => notify("plan:" + p.id, "時間です：" + p.name, "", ["開始する"]));
     return;
   }
   const date = T.dateStr(now);

@@ -151,6 +151,14 @@
     return d.meetings.filter((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && x.soonNotified !== x.start &&
       toMin(x.start) - beforeMin <= m && m < toMin(x.start));
   }
+  // 開始時刻になった会議（開始から5分以内）で、まだ「時間です」を知らせていないもの
+  function meetingsStarting(state, now) {
+    const d = state.days[dateStr(now)];
+    if (!d) return [];
+    const m = minOfDay(now);
+    return d.meetings.filter((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && x.nowNotified !== x.start &&
+      toMin(x.start) <= m && m < Math.min(toMin(x.start) + 5, toMin(x.end)));
+  }
   // 予約（事前に時間を決めた作業・検討）：開始時刻になったら、その時刻から計測を始める
   // 予約は自動では始めない。開始時刻を過ぎて、まだ始めていない予約を返す（通知・確認用）
   function duePlans(state, now) {
@@ -649,7 +657,7 @@
       const editedS = prev.start !== prev.origStart, editedE = prev.origEnd ? prev.end !== prev.origEnd : false;
       if (prev.origEnd && prev.origEnd !== e.end) changed++;
       // 始まった・途中で終えた印は引き継ぐ（消えると、同期のたびに会議がもう一度始まってしまう）
-      return Object.assign(m, { id: prev.id, skip: prev.skip, started: prev.started, ended: prev.ended, soonNotified: prev.soonNotified, project: m.project, start: editedS || prev.ended ? prev.start : e.start, end: editedE || prev.ended ? prev.end : e.end });
+      return Object.assign(m, { id: prev.id, skip: prev.skip, started: prev.started, ended: prev.ended, soonNotified: prev.soonNotified, nowNotified: prev.nowNotified, project: m.project, start: editedS || prev.ended ? prev.start : e.start, end: editedE || prev.ended ? prev.end : e.end });
     });
     const removed = oldFuture.filter((m) => !used.has(m)).length;
     d.meetings = kept.concat(next).sort((a, b) => toMin(a.start) - toMin(b.start));
@@ -716,7 +724,7 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, meetingsSoon, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, meetingsSoon, meetingsStarting, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     parseConfluenceUrl, joinLabel, meetingOf, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,
