@@ -608,7 +608,7 @@
     const from = first ? null : Math.floor(minOfDay(now));
     const rest = applyDayEvents(state, date, evs);   // お昼・休みは勤務時間に反映
     const meets = rest.filter((e) => !workCats.includes(e.category));
-    rest.filter((e) => workCats.includes(e.category) && !e.allDay && (from == null || toMin(e.start) >= from)).forEach((e) => addTask(state, e.title, e.project));
+    // 「制作・作業」の分類の予定は候補に足さない（候補が溜まるため）
     const r = mergeMeetings(state, date, meets, from);
     const d = day(state, date);
     d.fetchSource = evs.source || "";   // own：自分の予定表／screen：画面の表示から

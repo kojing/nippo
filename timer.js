@@ -102,20 +102,26 @@
     const sm = T.summary(S, today(), env.now());
     const spent = new Map(sm.items.map((x) => [x.name, x.minutes]));
     const run = T.findRunning(S);
-    // 区分を選んだら、その区分で入力したことのある名前（候補・過去のログ・会議）に絞る
-    let pool = T.sortedTasks(S);
-    if (pickKind) {
-      const used = new Map();
-      Object.keys(S.days).sort().reverse().forEach((dt) => {
-        const dd = S.days[dt];
-        dd.log.forEach((e) => { if (T.kindOf(e.kind) === pickKind && e.name && !used.has(e.name)) used.set(e.name, e); });
-        if (pickKind === "meeting") dd.meetings.forEach((m) => { if (!m.isBreak && !m.allDay && !used.has(m.title)) used.set(m.title, { name: m.title, project: m.project }); });
-      });
-      const byName = new Map(pool.map((t) => [t.name, t]));
-      pool = pool.filter((t) => t.kind === pickKind || used.has(t.name));
-      used.forEach((e, name) => { if (!pool.some((t) => t.name === name)) pool.push({ id: null, name, project: e.project || "", kind: pickKind, last: 0, hist: true }); });
-      pool = pool.map((t) => (byName.get(t.name) && t.kind !== pickKind ? Object.assign({}, t, { kind: pickKind }) : t));
-    }
+    // ふだんは過去2週間に実際に記録した名前だけを、最後に使った順に最大6件。文字を入れたら古い候補も含めて全部から探す
+    const nowTs = env.now(), since = T.dateStr(nowTs - 14 * 864e5);
+    const byName = new Map(S.tasks.map((t) => [t.name, t]));
+    const recent = new Map();   // 名前 → { name, kind, project, last }
+    const hidden = S.hiddenCands || {};   // ×で消した名前と、その時刻（それより後にまた使えば出てくる）
+    const note = (name, kind, project, at) => {
+      if (!name || (hidden[name] && hidden[name] >= at)) return;
+      const r = recent.get(name);
+      if (!r || at > r.last) recent.set(name, { name, kind, project: project || "", last: at });
+    };
+    Object.keys(S.days).filter((dt) => dt >= since).forEach((dt) => {
+      const dd = S.days[dt];
+      dd.log.forEach((e) => { const k = T.kindOf(e.kind); if (e.kind !== "away" && (k !== "meeting" || pickKind === "meeting")) note(e.name, k, e.project, e.b || nowTs); });
+      if (pickKind === "meeting") dd.meetings.forEach((m) => { if (!m.isBreak && !m.allDay && !m.skip && T.atMin(dt, T.toMin(m.start)) <= nowTs) note(m.title, "meeting", m.project, T.atMin(dt, T.toMin(m.start))); });
+    });
+    const asItem = (r) => { const t = byName.get(r.name); return t ? Object.assign({}, t, { kind: r.kind, project: t.project || r.project }) : { id: null, name: r.name, project: r.project, kind: r.kind, last: r.last, hist: true }; };
+    let pool = [...recent.values()].filter((r) => !pickKind || r.kind === pickKind).sort((a, b) => b.last - a.last).map(asItem);
+    if (q) {   // 探すときは、2週間より前の候補も含める
+      S.tasks.filter((t) => !recent.has(t.name) && !hidden[t.name] && (!pickKind || t.kind === pickKind)).sort((a, b) => b.last - a.last).forEach((t) => pool.push(t));
+    } else pool = pool.slice(0, 6);
     const opts = pool.filter((t) => !q || t.name.toLowerCase().includes(q))
       .map((t) => ({ t, spent: spent.get(t.name) || 0, on: !!(run && run.entry.name === t.name && T.kindOf(run.entry.kind) === t.kind) }));
     if (q && !S.tasks.some((t) => t.name.toLowerCase() === q && (!pickKind || t.kind === pickKind))) opts.unshift({ create: pick.value.trim(), kind: pickKind });
@@ -148,14 +154,14 @@
         el("span", { class: "kinds" }, T.KINDS.map((k) => el("button", { type: "button", class: "kd k-" + k.k, text: k.name,
           onmousedown: (e) => { e.preventDefault(); e.stopPropagation(); choose({ create: o.create, kind: k.k }); } })))
       ]);
-      const isArmed = armed === o.t.id;
+      const isArmed = armed === o.t.name;
       return el("li", { class: "opt" + (i === hi ? " hi" : "") + (o.on ? " on" : ""), role: "option", onmousedown: down }, [
         el("span", { class: "tag k-" + o.t.kind, text: T.KIND_LABEL[o.t.kind] }),
         el("span", { class: "nm", text: o.t.name }),
         el("span", { class: "ty-s", text: T.shortType(T.typeOf(S, o.t.project)) }),
         el("span", { class: "sp", text: o.on ? "計測中" : (o.spent ? T.dur(o.spent) : "") }),
-        o.t.id ? el("button", { type: "button", class: "del" + (isArmed ? " armed" : ""), text: isArmed ? "消す" : "×", "aria-label": "候補から消す",
-          onmousedown: (e) => { e.preventDefault(); e.stopPropagation(); removeTask(o.t.id); } }) : el("span", { class: "del-sp" })
+        el("button", { type: "button", class: "del" + (isArmed ? " armed" : ""), text: isArmed ? "消す" : "×", "aria-label": "候補から消す",
+          onmousedown: (e) => { e.preventDefault(); e.stopPropagation(); removeTask(o.t.name); } })
       ]);
     }) : [el("li", { class: "opt empty", text: "名前を入れて、区分を押すかEnterで始めます" })]));
     list.hidden = false;
@@ -169,10 +175,10 @@
     pick.value = ""; hi = 0; closeList(); pick.blur();
   }
   // ×を押すと「消す」に変わり、もう一度押すと候補から消す（ログは残る）
-  function removeTask(id) {
-    if (armed !== id) { armed = id; openList(); return; }
+  function removeTask(name) {
+    if (armed !== name) { armed = name; openList(); return; }
     armed = null;
-    mut((s) => { s.tasks = s.tasks.filter((x) => x.id !== id); });
+    mut((s) => { s.tasks = s.tasks.filter((x) => x.name !== name); s.hiddenCands = Object.assign({}, s.hiddenCands, { [name]: env.now() }); });
     openList();
   }
   pick.addEventListener("focus", () => { hi = 0; pickKind = ""; openList(); });
