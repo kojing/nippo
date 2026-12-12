@@ -78,23 +78,19 @@ async function archive(force) {
 async function refresh(s) {
   s = s || await load();
   const now = Date.now();
-  // 終業時刻・会議の開始で今の作業を止める
+  // 終業時刻・会議の開始で今の作業を止め、会議は自動で計測を始める（どちらも通知はしない）
   const cut = T.autoStop(s, now);
-  const met = T.autoMeeting(s, now);   // 会議は自動で計測を始める
-  if (met) { await save(s); if (!cut) notify("auto", "会議が始まりました：" + met.title, "会議として計測しています。早く終わったら止めてください"); return; }
+  const met = T.autoMeeting(s, now);
+  // 会議の3分前に知らせる（会議名・場所。Zoomなどがあれば入るボタン）
+  const soon = T.meetingsSoon(s, now, 3);
+  soon.forEach((m) => { m.soonNotified = m.start; });
   // 予約の時間になったら知らせる（始めるのは手動）
   const due = T.duePlans(s, now).filter((p) => !p.notified);
-  if (due.length && !cut) {
-    due.forEach((p) => { p.notified = true; });
-    await save(s);
-    const p = due[0];
-    notify("plan:" + p.id, "予約の時間です：" + p.name, p.start + "–" + p.end + "・まだ始めていません", ["開始する"]);
-    return;
-  }
-  if (cut) {
-    await save(s);   // 保存すると onChanged でもう一度 refresh が呼ばれる
-    notify("auto", cut.reason === "end" ? "終業時刻になりました" : "会議の時間です：" + cut.title,
-      "「" + cut.name + "」を " + T.clock(cut.at) + " で止めました");
+  due.forEach((p) => { p.notified = true; });
+  if (cut || met || soon.length || due.length) {
+    await save(s);   // 保存すると onChanged でもう一度 refresh が呼ばれる（バッジはそこで直す）
+    soon.forEach((m) => notify("meet:" + m.id, "会議が始まります：" + m.title, m.location || "", m.joinUrl ? [T.joinLabel(m.joinUrl) + "に入る"] : []));
+    due.forEach((p) => notify("plan:" + p.id, "予約の時間です：" + p.name, "", ["開始する"]));
     return;
   }
   const date = T.dateStr(now);
@@ -111,20 +107,8 @@ async function refresh(s) {
     await chrome.action.setTitle({ title: run ? "作業中：" + run.entry.name : "作業が止まっています" });
   }
   chrome.idle.setDetectionInterval(Math.max(60, (+s.settings.idleMin || 5) * 60));
-  // ポモドーロの区切り
-  if (s.pomo && (s.pomo.phase === "focus" || s.pomo.phase === "rest")) {
-    if (s.pomo.end <= now + 500) await pomoDone(s);
-    else chrome.alarms.create("pomo", { when: s.pomo.end });
-  }
 }
 
-async function pomoDone(s) {
-  if (s.pomo.phase === "focus") {
-    s.pomo.phase = "focusDone";
-    notify("pomo", s.settings.focusMin + "分たちました", "続けますか？", ["続ける", "止める"]);
-  } else s.pomo = null;
-  await save(s);
-}
 function notify(id, title, message, buttons) {
   chrome.notifications.create(id, {
     type: "basic", iconUrl: "icon128.png", title, message, priority: 2, requireInteraction: true,
@@ -140,15 +124,12 @@ chrome.notifications.onButtonClicked.addListener(async (id, idx) => {
     await save(s);
     return;
   }
-  if (id !== "pomo") return;
-  const s = await load();
-  const now = Date.now();
-  if (s.pomo && s.pomo.phase === "focusDone") {
-    if (idx === 0) s.pomo = { phase: "focus", end: now + s.settings.focusMin * T.MIN, taskId: s.pomo.taskId };
-    else { T.stop(s, now); s.pomo = null; }
+  if (id.startsWith("meet:")) {
+    const s = await load();
+    const m = Object.values(s.days).flatMap((d) => d.meetings).find((x) => x.id === id.slice(5));
+    if (m && /^https:\/\//.test(m.joinUrl || "")) chrome.tabs.create({ url: m.joinUrl });
+    chrome.notifications.clear(id);
   }
-  chrome.notifications.clear(id);
-  await save(s);
 });
 
 chrome.alarms.onAlarm.addListener((a) => a.name === "archive" ? archive() : a.name === "outlook" ? outlookSync() : refresh());
@@ -169,7 +150,6 @@ chrome.idle.onStateChanged.addListener(async (state) => {
     s.idle = null;
     if (T.findRunning(s) && now - a >= (+s.settings.idleMin || 5) * T.MIN) {
       s.pendingAway = { a, b: now };
-      notify("away", T.clock(a) + "〜" + T.clock(now) + " は離席でしたか？", "サイドパネルで選べます");
     }
     await save(s);
   }

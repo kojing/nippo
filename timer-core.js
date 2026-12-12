@@ -27,12 +27,11 @@
       version: 1,
       settings: {
         start: "09:30", end: "18:30", lunch: true, lunchStart: "12:00", lunchEnd: "13:00",
-        pomo: false, focusMin: 25, logRoundMin: 5, viewPageId: "", cfBase: "", theme: "",
+        logRoundMin: 5, viewPageId: "", cfBase: "", theme: "",
         leaveFull: "全休、一日休、終日休、有給、有休、年休、休暇、代休、振休、特休", leaveAm: "午前休、午前半休、AM休", leavePm: "午後休、午後半休、PM休", workTypes: "プロジェクト業務、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, outlookEvery: "15", workCats: "制作、作業"
       },
       tasks: [],
       days: {},
-      pomo: null,        // { phase: "focus"|"rest"|"focusDone"|"restDone", end, taskId }
       idle: null,        // { since }
       pendingAway: null  // { a, b }
     };
@@ -48,8 +47,7 @@
     s.meetingTypes = s.meetingTypes || {};
     for (const k in s.days) s.days[k].plans = s.days[k].plans || [];
     renameType(s, "チーム作業", "プロジェクト業務");
-    s.settings.pomo = false;   // ポモドーロはやめた（古い設定が残っていても使わない）
-    s.pomo = null;
+    delete s.settings.pomo; delete s.settings.focusMin; delete s.pomo;   // ポモドーロはやめた
     return s;
   }
 
@@ -101,7 +99,6 @@
     if (at == null && b <= r.entry.a) b = r.entry.a + logUnit(state);   // 止めるだけのときは最低1単位残す
     r.entry.b = b;
     if (r.entry.b - r.entry.a < MIN) state.days[r.date].log = state.days[r.date].log.filter((e) => e !== r.entry);
-    if (state.pomo && state.pomo.phase === "focus") state.pomo = null;
     return r.entry;
   }
   function start(state, task, now, opts) {
@@ -145,6 +142,14 @@
     const name = r.entry.name;
     stop(state, now, hit.at);
     return Object.assign({ name }, hit);
+  }
+  // 開始の beforeMin 分前〜開始までの会議で、まだ知らせていないもの（時刻が変わったらもう一度知らせる）
+  function meetingsSoon(state, now, beforeMin) {
+    const d = state.days[dateStr(now)];
+    if (!d) return [];
+    const m = minOfDay(now);
+    return d.meetings.filter((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && x.soonNotified !== x.start &&
+      toMin(x.start) - beforeMin <= m && m < toMin(x.start));
   }
   // 予約（事前に時間を決めた作業・検討）：開始時刻になったら、その時刻から計測を始める
   // 予約は自動では始めない。開始時刻を過ぎて、まだ始めていない予約を返す（通知・確認用）
@@ -644,7 +649,7 @@
       const editedS = prev.start !== prev.origStart, editedE = prev.origEnd ? prev.end !== prev.origEnd : false;
       if (prev.origEnd && prev.origEnd !== e.end) changed++;
       // 始まった・途中で終えた印は引き継ぐ（消えると、同期のたびに会議がもう一度始まってしまう）
-      return Object.assign(m, { id: prev.id, skip: prev.skip, started: prev.started, ended: prev.ended, project: m.project, start: editedS || prev.ended ? prev.start : e.start, end: editedE || prev.ended ? prev.end : e.end });
+      return Object.assign(m, { id: prev.id, skip: prev.skip, started: prev.started, ended: prev.ended, soonNotified: prev.soonNotified, project: m.project, start: editedS || prev.ended ? prev.start : e.start, end: editedE || prev.ended ? prev.end : e.end });
     });
     const removed = oldFuture.filter((m) => !used.has(m)).length;
     d.meetings = kept.concat(next).sort((a, b) => toMin(a.start) - toMin(b.start));
@@ -711,7 +716,7 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, meetingsSoon, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     parseConfluenceUrl, joinLabel, meetingOf, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,

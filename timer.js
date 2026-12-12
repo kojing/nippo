@@ -295,13 +295,6 @@
         ["離席にする", () => mut((s) => { T.markAway(s, a, b, "away"); s.pendingAway = null; })]
       ]));
     }
-    const p = S.pomo;
-    if (p && p.phase === "focusDone") {
-      items.push(prompt(S.settings.focusMin + "分たちました", [
-        ["続ける", () => mut((s) => { s.pomo = { phase: "focus", end: now + s.settings.focusMin * T.MIN, taskId: p.taskId }; })],
-        ["止める", () => mut((s) => { T.stop(s, now); s.pomo = null; })]
-      ]));
-    }
     box.replaceChildren(...items);
   }
   function prompt(text, buttons) {
@@ -873,7 +866,7 @@
     for (const id in CHK) $(id).checked = !!S.settings[CHK[id]];
   }
   for (const id in SET) $(id).onchange = (e) => mut((s) => { const v = e.target.type === "number" ? +e.target.value : e.target.value; s.settings[SET[id]] = v; });
-  for (const id in CHK) $(id).onchange = (e) => mut((s) => { s.settings[CHK[id]] = e.target.checked; if (id === "sPomo" && !e.target.checked) s.pomo = null; });
+  for (const id in CHK) $(id).onchange = (e) => mut((s) => { s.settings[CHK[id]] = e.target.checked; });
 
   // ---------- 時計 ----------
   render();
