@@ -337,3 +337,13 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .picker:not(.idle):focus-within { animation: none; background-image: none; color: var(--fg); background-color: var(--bg); }
 @keyframes live-stripe { to { background-position: 45.25px 0; } }
 @media (prefers-reduced-motion: reduce) { .picker:not(.idle), .vt-blk.live { animation: none; } }
+
+/* 停止ボタンはバーの右端に入れる（区切り線つき）。作業中は ▾ を出さず、作業名のところを押すと候補が開く */
+.picker .stop { position: relative; z-index: 2; align-self: stretch; width: 48px; flex: none; display: grid; place-items: center; margin: 0; padding: 0;
+  border: 0; border-left: 1px solid color-mix(in srgb, currentColor 28%, transparent); border-radius: 0 9px 9px 0; background: transparent; color: inherit; cursor: pointer; }
+.picker .stop span { width: 13px; height: 13px; border-radius: 3px; background: currentColor; }
+.picker .stop:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.picker .stop:hover span { background: currentColor; }
+.picker:not(.idle) .pick-toggle { display: none; }
+.picker:not(.idle) .cur { padding-right: 12px; }
+.picker:not(.idle) input { padding-right: 56px; }
