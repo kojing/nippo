@@ -139,7 +139,7 @@ label.inline { display: flex; gap: 6px; align-items: center; margin: 2px 0; colo
 .vt-blk.c-gap { color: var(--c-gap); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c-gap) 22%, transparent) 0 4px, transparent 4px 8px); border: 1px dashed var(--c-gap); }
 .vt-blk.c-lunch { color: var(--fg); }
 .vt-blk.future { opacity: .45; }
-.vt-blk.thin { flex-direction: row; gap: 6px; align-items: center; padding-top: 0; padding-bottom: 0; font-size: 11px; }
+.vt-blk.thin { flex-direction: row; gap: 6px; align-items: center; justify-content: flex-start;   /* 細いブロックも左揃え（縦の中央揃えが横向きに効いて中央になっていた） */ padding-top: 0; padding-bottom: 0; font-size: 11px; }
 .vt-blk.thin .vt-time { display: none; }
 .vt-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vt-time { font-size: 11px; opacity: .8; font-variant-numeric: tabular-nums; }
