@@ -455,6 +455,18 @@
   function joinLabel(url) {
     return /zoom\.us/i.test(url) ? "Zoom" : /teams\.microsoft/i.test(url) ? "Teams" : /meet\.google/i.test(url) ? "Meet" : /webex/i.test(url) ? "Webex" : "会議";
   }
+  // 場所にURLが入っていたら「Zoom」などの短い名前にする（会議室名などはそのまま）。同じ名前が続いたら1つに
+  function placeLabel(loc) {
+    if (!loc) return "";
+    const parts = String(loc).split(/[;；,、\n]+/).map((x) => x.trim()).filter(Boolean)
+      .map((x) => (/https?:\/\/\S+/i.test(x) ? x.replace(/https?:\/\/\S+/gi, (u) => { const l = joinLabel(u); return l === "会議" ? "オンライン" : l; }).trim() : x));
+    return [...new Set(parts)].join("・");
+  }
+  // 場所に入っているURL（入口が別に取れていないとき、Zoomに入るボタンに使う）
+  function urlInPlace(loc) {
+    const m = String(loc || "").match(/https?:\/\/[^\s;；,、]+/i);
+    return m ? m[0] : "";
+  }
   // 会議の記録から、その会議の予定（場所・URL）を探す
   function meetingOf(state, date, entryOrId) {
     const d = state.days[date];
@@ -770,7 +782,7 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, meetingsSoon, meetingsStarting, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, placeLabel, urlInPlace, meetingsSoon, meetingsStarting, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     parseConfluenceUrl, joinLabel, meetingOf, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, rememberType, mergeAdjacent, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,

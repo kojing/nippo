@@ -282,7 +282,7 @@
     $("hero").classList.toggle("over", sm.afterEnd);
     $("hero").classList.remove("warn");   // 残り時間の色は変えない（グレーのまま）
     const sub = [sm.afterEnd ? "終業時刻を過ぎました" : "終業まで " + T.dur(sm.untilEnd)];
-    if (sm.next) sub.push("次 " + sm.next.start + " " + sm.next.title + (sm.next.location ? "（" + sm.next.location + "）" : ""));
+    if (sm.next) sub.push("次 " + sm.next.start + " " + sm.next.title + (sm.next.location ? "（" + T.placeLabel(sm.next.location) + "）" : ""));
     $("mSub").textContent = sub.join("・");
   }
   function renderNow() {
@@ -418,8 +418,8 @@
         "data-label": (x.type === "gap" ? "未入力" : (x.name || "")) + "　" + T.fromMin(x.a) + "–" + T.fromMin(x.b) + "・" + T.dur(x.b - x.a),
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
       }, [
-        el("span", { class: "vt-name", "data-late": x.type === "plan" && isLatePlan(x) ? "1" : null, text: x.type === "gap" ? "" : (x.name || "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + mtOf(x).location : "") }),
-        el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) + (mtOf(x) && mtOf(x).location ? "・" + mtOf(x).location : "") })
+        el("span", { class: "vt-name", "data-late": x.type === "plan" && isLatePlan(x) ? "1" : null, text: x.type === "gap" ? "" : (x.name || "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + T.placeLabel(mtOf(x).location) : "") }),
+        el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) + (mtOf(x) && mtOf(x).location ? "・" + T.placeLabel(mtOf(x).location) : "") })
       ]);
       // 端が記録の開始・終了と一致するときだけ、つまんで動かせる
       if (f) {
@@ -643,7 +643,7 @@
         stop: live ? (s) => T.stopMeeting(s, env.now()) : null,
         // 過去の記録：同じ名前・区分・業務の種類で、いまから新しく始める（今日だけ）
         startNow: !live && isToday && T.kindOf(e.kind) !== "meeting" && e.kind !== "away" ? () => beginTask((s) => { const t = T.addTask(s, e.name, e.project, e.kind); return Object.assign({}, t, { kind: T.kindOf(e.kind), project: e.project }); }) : null,
-        place: (T.meetingOf(S, f.date, e) || {}).location || "", join: (T.meetingOf(S, f.date, e) || {}).joinUrl || ""
+        place: T.placeLabel((T.meetingOf(S, f.date, e) || {}).location), join: (T.meetingOf(S, f.date, e) || {}).joinUrl || T.urlInPlace((T.meetingOf(S, f.date, e) || {}).location)
       };
     }
     if (c.kind === "plan") {
@@ -677,7 +677,7 @@
         remove: { label: "出なかった", run: (s) => { T.day(s, date).meetings.find((x) => x.id === m.id).skip = true; } },
         stop: inProgress ? (s) => { const r = T.findRunning(s); if (r && r.entry.meetingId === m.id) T.stopMeeting(s, env.now()); else T.endMeetingEarly(s, env.now()); } : null,
         note: "同じ会議（定例の別の回も）は、次から同じ業務の種類になります",
-        place: m.location || "", join: m.joinUrl || ""
+        place: T.placeLabel(m.location), join: m.joinUrl || T.urlInPlace(m.location)
       };
     }
     if (c.kind === "gap") {
@@ -935,7 +935,7 @@
     const ms = d.meetings.filter((m) => !m.allDay);
     $("mtCheck").replaceChildren(...(ms.length ? ms.map((m) => el("li", {}, [
       el("b", { text: m.start + " " + m.title + (m.skip ? "（出なかった）" : "") }),
-      el("span", { class: m.location ? "" : "none", text: "場所：" + (m.location || "なし") }),
+      el("span", { class: m.location ? "" : "none", text: "場所：" + (T.placeLabel(m.location) || "なし") }),
       m.joinUrl ? el("a", { href: m.joinUrl, target: "_blank", rel: "noopener", text: T.joinLabel(m.joinUrl) + "：" + m.joinUrl.replace(/^https:\/\//, "").slice(0, 40) + (m.joinUrl.length > 48 ? "…" : "") }) : el("span", { class: "none", text: "URL：なし" })
     ])) : [el("li", { class: "none", text: "会議はありません" })]));
   }

@@ -98,7 +98,7 @@ async function refresh(s) {
   if (cut || met || soon.length || starting.length || due.length || endNow) {
     await save(s);   // 保存すると onChanged でもう一度 refresh が呼ばれる（バッジはそこで直す）
     // 会議は本文に場所、入口があれば「Zoomに入る」。同じIDなので「時間です」は3分前の通知を置き換える
-    const meet = (m, title) => notify("meet:" + m.id, title + m.title, m.location || "", m.joinUrl ? [T.joinLabel(m.joinUrl) + "に入る"] : []);
+    const meet = (m, title) => notify("meet:" + m.id, title + m.title, T.placeLabel(m.location), (m.joinUrl || T.urlInPlace(m.location)) ? [T.joinLabel(m.joinUrl || T.urlInPlace(m.location)) + "に入る"] : []);
     soon.forEach((m) => meet(m, "会議が始まります："));
     starting.forEach((m) => meet(m, "時間です："));
     due.forEach((p) => notify("plan:" + p.id, "時間です：" + p.name, "", ["開始する"]));
@@ -149,7 +149,8 @@ chrome.notifications.onButtonClicked.addListener(async (id, idx) => {
   if (id.startsWith("meet:")) {
     const s = await load();
     const m = Object.values(s.days).flatMap((d) => d.meetings).find((x) => x.id === id.slice(5));
-    if (m && /^https:\/\//.test(m.joinUrl || "")) chrome.tabs.create({ url: m.joinUrl });
+    const u = m && (m.joinUrl || T.urlInPlace(m.location));
+    if (u && /^https:\/\//.test(u)) chrome.tabs.create({ url: u });
     chrome.notifications.clear(id);
   }
 });
