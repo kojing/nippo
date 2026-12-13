@@ -370,6 +370,12 @@
     const d = T.day(S, today());
     return d.meetings.find((m) => m.id === x.ref) || (T.findEntry(S, x.ref) ? T.meetingOf(S, today(), T.findEntry(S, x.ref).entry) : null);
   }
+  // 開始時刻を過ぎてもまだ始めていない予約（今日だけ）
+  function isLatePlan(x) {
+    if (viewDate) return false;
+    const p = (T.day(S, today()).plans || []).find((q) => q.id === x.ref);
+    return !!p && !p.started && !p.dismissed && T.atMin(today(), T.toMin(p.start)) <= env.now();
+  }
   function renderVT(sm) {
     const { segs, lo, hi, nowMin } = sm.r;
     const vt = $("vt");
@@ -394,12 +400,12 @@
       // 進行中：止めていない記録、または計測中の会議（会議の区間は会議のIDで記録とつながる）。表現は上の欄と同じ
       const live = !x.future && x.b >= Math.floor(nowMin) && ((f && f.entry.b == null) || (run && run.entry.b == null && run.entry.meetingId && x.type === "meeting" && x.ref === run.entry.meetingId));
       const blk = el("div", {
-        class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.future ? " future" : "") + (live ? " live" : "") + (h < 40 ? " thin" : "") + (h < 16 ? " tiny" : ""),
+        class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.type === "plan" && isLatePlan(x) ? " late" : "") + (x.future ? " future" : "") + (live ? " live" : "") + (h < 40 ? " thin" : "") + (h < 16 ? " tiny" : ""),
         style: "top:" + y(x.a) + ";height:" + Math.max(2, h - 1).toFixed(1) + "px",
         "data-label": (x.type === "gap" ? "未入力" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "")) + "　" + T.fromMin(x.a) + "–" + T.fromMin(x.b) + "・" + T.dur(x.b - x.a),
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
       }, [
-        el("span", { class: "vt-name", text: x.type === "gap" ? "" : x.type === "plan" ? x.name + "（予約・" + (((T.day(S, today()).plans || []).find((q) => q.id === x.ref) || {}).start < T.fromMin(nowMin) ? "まだ始めていません" : T.KIND_LABEL[x.kind]) + "）" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + mtOf(x).location : "") }),
+        el("span", { class: "vt-name", text: x.type === "gap" ? "" : x.type === "plan" ? x.name + "（予約・" + T.KIND_LABEL[x.kind] + "）" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + mtOf(x).location : "") }),
         el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) + (mtOf(x) && mtOf(x).location ? "・" + mtOf(x).location : "") })
       ]);
       // 端が記録の開始・終了と一致するときだけ、つまんで動かせる

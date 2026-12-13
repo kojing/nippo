@@ -405,7 +405,7 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .picker .play:hover { filter: brightness(1.08); }
 .picker .play[hidden], .picker .skip[hidden] { display: none; }
 /* 作業中に予約の時間が来たら、バーの中（■の左）に小さなボタンを出す。高さは変えない */
-.due-chip { position: relative; z-index: 2; flex: none; max-width: 48%; display: inline-flex; align-items: center; margin-right: 8px; height: 32px; border-radius: 8px;
+.due-chip { position: relative; z-index: 2; flex: none; max-width: 48%; display: inline-flex; align-items: center; margin: 0 8px; height: 32px; border-radius: 8px;
   background: var(--k, var(--c-think)); color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 2px 6px rgba(0,0,0,.2); overflow: hidden; }
 .due-chip[hidden] { display: none; }
 .due-chip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 12px; height: 100%; }
@@ -416,3 +416,8 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .due-chip .due-x { padding: 0 9px 0 6px; color: rgba(255,255,255,.75); border-left: 1px solid rgba(255,255,255,.3); }
 .due-chip .due-x:hover { color: #fff; }
 .picker:not(.idle) .cur { min-width: 0; }
+
+/* 開始時刻を過ぎてもまだ始めていない予約：予定を超えている見た目（オレンジの斜線と上辺の線、名前の前に時計） */
+.vt-blk.c-plan.late { border: 1px dashed var(--alert); border-top: 3px solid var(--alert); color: color-mix(in srgb, var(--alert) 85%, var(--fg));
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--alert) 16%, transparent) 0 6px, color-mix(in srgb, var(--alert) 6%, transparent) 6px 12px); }
+.vt-blk.c-plan.late .vt-name::before { content: "⏱ "; }
