@@ -704,7 +704,7 @@
     if (!md) { closeSheet(); return false; }
     if (c.view) { blockPreview(c, md, kids); return true; }
     const cur = c.draft = c.draft || md.draft;
-    const nm = el("input", { type: "text", class: "name-input", placeholder: c.kind === "gap" ? "何をしていましたか？" : c.kind === "plan" ? "名前（なくてもよい）" : "名前", "aria-label": "名前" });
+    const nm = el("input", { type: "text", class: "name-input", placeholder: c.kind === "gap" ? "何をしていましたか？" : c.kind === "plan" ? "" : "名前", "aria-label": "名前" });
     nm.value = cur.name;
     // 入力のたびに候補を絞り直す（日本語の変換中は待つ）
     const onName = () => {
