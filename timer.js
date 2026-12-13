@@ -80,17 +80,17 @@
   // 会議中に別のものを始めると会議は終わってしまうので、先に確かめる
   function confirmMeeting(go, ok) {
     const mt = !ok && T.currentMeeting(S, env.now());
-    if (mt) { openSheet({ kind: "inMeeting", title: mt.title, go }); return true; }
+    if (mt) { setAsk({ text: "会議中です：" + mt.title, buttons: [["会議を終えて始める", go, true], ["やめる", null]] }); return true; }
     return false;
   }
   function beginTask(make, ok) {
     if (confirmMeeting(() => beginTask(make, true), ok)) return;
-    if (!isPast() && T.afterEnd(S, env.now())) { openSheet({ kind: "extend", make }); return; }
+    if (!isPast() && T.afterEnd(S, env.now())) { askExtend((s) => T.start(s, make(s), env.now())); return; }
     mut((s) => { T.endMeetingEarly(s, env.now()); T.start(s, make(s), env.now()); });
   }
   function beginPlan(id, ok) {
     if (confirmMeeting(() => beginPlan(id, true), ok)) return;
-    if (!isPast() && T.afterEnd(S, env.now())) { const p = (T.day(S, realToday()).plans || []).find((x) => x.id === id); if (p) openSheet({ kind: "extend", make: () => p, planId: id }); return; }
+    if (!isPast() && T.afterEnd(S, env.now())) { askExtend((s) => T.startPlan(s, id, env.now())); return; }
     mut((s) => T.startPlan(s, id, env.now()));
   }
   function startTask(t) { beginTask(() => t); }
@@ -242,13 +242,13 @@
       $("heroLabel").textContent = "空き時間";
       setFlap(T.dur(free));
       $("hero").classList.remove("over", "warn");
-      $("mSub").textContent = "会議 " + T.dur(sm.futureMeeting) + "・予約 " + T.dur(planned) + "・" + d.start + "–" + d.end;
+      $("mSub").textContent = "勤務 " + d.start + "–" + d.end + "・会議 " + T.dur(sm.futureMeeting) + "・予約 " + T.dur(planned);   // 下の行はどの日も「時間の枠・補足」の順
     } else if (isPast()) {
       // 過去の日：その日の実働を大きく
       $("heroLabel").textContent = "実働";
       setFlap(T.dur(sm.worked));
       $("hero").classList.remove("over", "warn");
-      $("mSub").textContent = sm.totals.gap ? "未入力 " + T.dur(sm.totals.gap) : "未入力なし";
+      $("mSub").textContent = "勤務 " + d.start + "–" + d.end + "・" + (sm.totals.gap ? "未入力 " + T.dur(sm.totals.gap) : "未入力なし");
     } else {
       heroToday(d, sm);
     }
@@ -321,6 +321,7 @@
     const show = !!due && !!run && !inMeeting;
     const pk = $("picker");
     pk.classList.toggle("due", inBar);
+    $("nName").toggleAttribute("data-late", inBar);   // 時間を過ぎた予約は、タイムラインと同じく名前の前に ⚠
     ["work", "think", "talk", "meeting"].forEach((k) => pk.classList.toggle("dk-" + k, inBar && due.kind === k));
     $("nPlay").hidden = $("nSkip").hidden = !inBar;
     if (inBar) {
@@ -342,23 +343,30 @@
     if (!show) chip.dataset.key = "";
   }
 
-  function renderPrompts() {
-    const box = $("prompts");
-    const items = [];
-    const now = env.now();
-    // 予約の時間（まだ始めていないもの）は、作業のバーにまとめて出す（renderNow）
-    if (S.pendingAway) {
-      const { a, b } = S.pendingAway;
-      items.push(prompt(T.clock(a) + "〜" + T.clock(b) + "（" + T.dur((b - a) / T.MIN) + "）PCから離れていました", [
-        ["作業していた", () => mut((s) => { s.pendingAway = null; })],
-        ["離席にする", () => mut((s) => { T.markAway(s, a, b, "away"); s.pendingAway = null; })]
-      ]));
-    }
-    box.replaceChildren(...items);
+  // 確認はすべて作業のバーの下に重ねて出す（1つずつ）。操作から出た確認を先に、PCから離れていた確認はその後
+  let ask = null;
+  function setAsk(a) { ask = a; renderPrompts(); }
+  function askExtend(startFn) {
+    const d = T.day(S, realToday());
+    setAsk({ text: "終業時刻（" + d.end + "）を過ぎています", buttons: [
+      ...T.extendOptions(env.now()).map((t) => [t + " まで延ばす", () => mut((s) => { T.day(s, realToday()).end = t; startFn(s); }), true]),
+      ["延ばさずに始める", () => mut((s) => startFn(s))], ["やめる", null]] });
   }
-  function prompt(text, buttons) {
-    return el("div", { class: "prompt" }, [el("div", { text }),
-      el("div", { class: "chips" }, buttons.map(([t, fn]) => el("button", { type: "button", text: t, onclick: fn })))]);
+  function renderPrompts() {
+    $("prompts").replaceChildren();
+    let a = ask;
+    if (!a && S.pendingAway) {
+      const { a: pa, b: pb } = S.pendingAway;
+      a = { text: T.clock(pa) + "〜" + T.clock(pb) + "（" + T.dur((pb - pa) / T.MIN) + "）PCから離れていました", buttons: [
+        ["離席にする", () => mut((s) => { T.markAway(s, pa, pb, "away"); s.pendingAway = null; }), true],
+        ["作業していた", () => mut((s) => { s.pendingAway = null; })]] };
+    }
+    const box = $("barAsk");
+    box.hidden = !a;
+    if (!a) return;
+    $("askText").textContent = a.text;
+    $("askBtns").replaceChildren(...a.buttons.map(([t, fn, main]) => el("button", { type: "button", class: main ? "main" : "", text: t,
+      onclick: () => { if (a === ask) ask = null; if (fn) fn(); renderPrompts(); } })));
   }
 
   // ---------- 縦のタイムライン（ログの編集） ----------
@@ -407,10 +415,10 @@
       const blk = el("div", {
         class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.future ? " future" : "") + (live ? " live" : "") + (h < 40 ? " thin" : "") + (h < 16 ? " tiny" : ""),
         style: "top:" + y(x.a) + ";height:" + Math.max(2, h - 1).toFixed(1) + "px",
-        "data-label": (x.type === "gap" ? "未入力" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "")) + "　" + T.fromMin(x.a) + "–" + T.fromMin(x.b) + "・" + T.dur(x.b - x.a),
+        "data-label": (x.type === "gap" ? "未入力" : (x.name || "")) + "　" + T.fromMin(x.a) + "–" + T.fromMin(x.b) + "・" + T.dur(x.b - x.a),
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
       }, [
-        el("span", { class: "vt-name", "data-late": x.type === "plan" && isLatePlan(x) ? "1" : null, text: x.type === "gap" ? "" : x.type === "plan" ? x.name + "（予約・" + T.KIND_LABEL[x.kind] + "）" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + mtOf(x).location : "") }),
+        el("span", { class: "vt-name", "data-late": x.type === "plan" && isLatePlan(x) ? "1" : null, text: x.type === "gap" ? "" : (x.name || "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + mtOf(x).location : "") }),
         el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) + (mtOf(x) && mtOf(x).location ? "・" + mtOf(x).location : "") })
       ]);
       // 端が記録の開始・終了と一致するときだけ、つまんで動かせる
@@ -421,7 +429,7 @@
       }
       if (x.type === "plan") {
         const p = (T.day(S, today()).plans || []).find((q) => q.id === x.ref);
-        if (p && Math.abs(T.toMin(p.start) - x.a) < 1) blk.append(planHandle("a", p, blk));
+        if (p && (Math.abs(T.toMin(p.start) - x.a) < 1 || isLatePlan(x))) blk.append(planHandle("a", p, blk, x.a));   // 時間を過ぎた予約も上の端をつまめる
         if (p && Math.abs(T.toMin(p.end) - x.b) < 1) blk.append(planHandle("b", p, blk));
       }
       nodes.push(blk);
@@ -474,7 +482,7 @@
   }
 
   // 予約の枠の上下の端をドラッグして時刻を変える
-  function planHandle(edge, p, blk) {
+  function planHandle(edge, p, blk, segA) {
     const hd = el("div", { class: "vt-h vt-h-" + edge, title: "ドラッグで時刻を変える" });
     const tip = el("div", { class: "vt-tip", hidden: "" });
     hd.append(tip);
@@ -485,7 +493,8 @@
       const nowM = date === realToday() ? Math.ceil(T.minOfDay(env.now()) / snap()) * snap() : date > realToday() ? 0 : 24 * 60;   // 先の日は好きな時刻まで動かせる
       const startMin = T.toMin(edge === "a" ? p.start : p.end);
       const other = T.toMin(edge === "a" ? p.end : p.start);
-      const minM = edge === "a" ? nowM : other + snap(), maxM = edge === "a" ? other - snap() : 24 * 60 - 5;
+      // 開始は「いま」より前にもずらせる（時間を過ぎた予約の開始を直せるように）。終わりは開始より後ろ
+      const minM = edge === "a" ? 0 : Math.max(other + snap(), date === realToday() ? Math.ceil(T.minOfDay(env.now()) / snap()) * snap() : 0), maxM = edge === "a" ? other - snap() : 24 * 60 - 5;
       drag = { moved: false, y0: ev.clientY, m: startMin };
       tip.hidden = false; tip.textContent = T.fromMin(startMin);
       blk.classList.add("dragging");
@@ -495,7 +504,8 @@
         if (Math.abs(mv.clientY - drag.y0) > 3) drag.moved = true;
         drag.m = m;
         const d = (m - startMin) * PX;
-        if (edge === "a") { blk.style.top = (topPx + d) + "px"; blk.style.height = Math.max(2, hPx - d) + "px"; }
+        const shift = edge === "a" && segA != null ? (startMin - segA) * PX : 0;   // 見えているブロックの上端（時間を過ぎた予約は「いま」）からのずれ
+        if (edge === "a") { blk.style.top = (topPx + d + shift) + "px"; blk.style.height = Math.max(2, hPx - d - shift) + "px"; }
         else blk.style.height = Math.max(2, hPx + d) + "px";
         tip.textContent = T.fromMin(m);
       };
@@ -713,7 +723,7 @@
     if (!md) { closeSheet(); return false; }
     if (c.view) { blockPreview(c, md, kids); return true; }
     const cur = c.draft = c.draft || md.draft;
-    const nm = el("input", { type: "text", class: "name-input", placeholder: c.kind === "gap" || c.kind === "plan" ? "" : "名前", "aria-label": "名前" });
+    const nm = el("input", { type: "text", class: "name-input", "aria-label": "名前" });
     nm.value = cur.name;
     // 入力のたびに候補を絞り直す（日本語の変換中は待つ）
     const onName = () => {
@@ -753,7 +763,7 @@
     const ts = (v, set) => { const i = el("input", { type: "time", step: "300" }); i.value = v; i.onchange = () => i.value && set(i.value); return i; };
     const save = () => {
       cur.name = nm.value.trim();
-      if (!cur.name && (c.kind === "plan" || c.kind === "gap")) cur.name = T.KIND_LABEL[cur.kind] || "作業";   // 予約と未入力は名前がなくてもよい（区分の名前にする）
+      if (!cur.name) cur.name = T.KIND_LABEL[c.kind === "meeting" ? "meeting" : cur.kind] || "作業";   // 名前はどこでも任意（空なら区分の名前にする）
       if (!cur.name) { nm.focus(); return; }
       if (cur.end && T.toMin(cur.end) <= T.toMin(cur.start)) return;
       mut((s) => md.save(s, Object.assign({}, cur)));
@@ -785,20 +795,6 @@
     const kids = [];
     if (c.kind === "plan" || c.kind === "gap" || c.kind === "entry" || c.kind === "meeting") {
       if (!blockSheet(c, kids)) return;
-    } else if (c.kind === "inMeeting") {
-      kids.push(el("h3", { text: "会議中です：" + c.title }),
-        el("div", { class: "muted", text: "始めると、この会議はいまで終わったことになります" }),
-        el("div", { class: "row-end" }, [el("button", { type: "button", text: "やめる", onclick: closeSheet }),
-          el("button", { type: "button", class: "primary", text: "会議を終えて始める", onclick: () => { closeSheet(); c.go(); } })]));
-    } else if (c.kind === "extend") {
-      const d = T.day(S, realToday());
-      kids.push(el("h3", { text: "終業時刻（" + d.end + "）を過ぎています" }),
-        el("div", { class: "muted", text: "終了時刻を延ばして始めますか？ 延ばさないと終業時刻で止まります" }),
-        el("div", { class: "kinds big" }, T.extendOptions(env.now()).map((t) => el("button", { type: "button", class: "kd k-work", text: t + " まで", onclick: () => {
-          closeSheet();
-          mut((s) => { T.day(s, realToday()).end = t; if (c.planId) T.startPlan(s, c.planId, env.now()); else T.start(s, c.make(s), env.now()); });
-        } }))),
-        el("div", { class: "row-end" }, [el("span"), el("button", { type: "button", text: "やめる", onclick: closeSheet })]));
     } else if (c.kind === "task") {
       const t = S.tasks.find((x) => x.id === c.id);
       if (!t) return closeSheet();

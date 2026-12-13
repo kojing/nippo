@@ -55,6 +55,8 @@
         </div>
         <!-- 作業中に予約の時間が来たら、バーの下に予約の開始バーを並べる（止まっているときの予約のバーと同じ見た目） -->
         <div class="due-next" id="nDue" hidden><span class="due-dot"></span><span class="due-nm" id="nDueName"></span><span class="due-tm" id="nDueTime"></span><button type="button" class="skip" id="nDueX" aria-label="今日はやらない" title="今日はやらない">×</button><button type="button" class="play" id="nDueGo" aria-label="いまの作業と入れ替えて予約を始める" title="入れ替える"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10M8.5 10.5 11 13l2.5-2.5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+        <!-- 確認（会議中に始める・終業後に始める・PCから離れていた）も、作業のバーの下に重ねて出す -->
+        <div class="bar-ask" id="barAsk" hidden><span class="ask-t" id="askText"></span><span class="ask-b" id="askBtns"></span></div>
       </div>
     </section>
 

@@ -468,3 +468,20 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .kinds.big { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; width: 100%; }
 .kinds.big .kd, .kind-tabs .kd { padding: 6px 0; font-size: 13px; text-align: center; }
 .kind-tabs .kd[aria-pressed="true"] { background: var(--k); color: #fff; border-color: var(--k); }
+
+/* 確認（会議中・終業後・PCから離れていた）：作業のバーの下に重ねて出す（予約のバーと同じ重ね方・グレー） */
+.bar-ask { position: relative; z-index: 0; margin: -24px 14px 0; padding: 30px 10px 10px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  border: 1px dashed color-mix(in srgb, var(--fg) 35%, transparent); border-top: 0; border-radius: 0 0 10px 10px; background: color-mix(in srgb, var(--fg) 5%, var(--bg)); font-size: 13px; }
+.bar-ask[hidden] { display: none; }
+.bar-ask .ask-t { flex: 1 1 100%; font-weight: 600; }
+.bar-ask .ask-b { display: flex; flex-wrap: wrap; gap: 6px; }
+.bar-ask button { border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 8px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+.bar-ask button.main { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.ctl > .picker:has(~ .bar-ask:not([hidden])) { box-shadow: 0 6px 14px rgba(0,0,0,.14); }
+.due-next:not([hidden]) ~ .bar-ask { margin-top: 6px; padding-top: 10px; border-top: 1px dashed color-mix(in srgb, var(--fg) 35%, transparent); border-radius: 10px; }
+
+/* 作業のバーの予約にも ⚠（区分の色の三角） */
+#nName[data-late]::before, .due-next .due-nm::before { content: ""; display: inline-block; vertical-align: -3px; width: 16px; height: 15px; margin-right: 5px;
+  background: var(--dk, var(--k, currentColor)); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 15'%3E%3Cpath fill='%23000' fill-rule='evenodd' d='M8 .6c.5 0 .9.3 1.2.7l6.4 11.2c.5.9-.1 2-1.2 2H1.6c-1.1 0-1.7-1.1-1.2-2L6.8 1.3C7.1.9 7.5.6 8 .6ZM7.1 4.8h1.8l-.3 5H7.4ZM8 10.9a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 15'%3E%3Cpath fill='%23000' fill-rule='evenodd' d='M8 .6c.5 0 .9.3 1.2.7l6.4 11.2c.5.9-.1 2-1.2 2H1.6c-1.1 0-1.7-1.1-1.2-2L6.8 1.3C7.1.9 7.5.6 8 .6ZM7.1 4.8h1.8l-.3 5H7.4ZM8 10.9a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z'/%3E%3C/svg%3E") center / contain no-repeat; }
+.due-next .due-dot { display: none; }
+.picker.due .now-dot { display: none; }

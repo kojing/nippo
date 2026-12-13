@@ -98,7 +98,7 @@
   function stop(state, now, at) {
     const r = findRunning(state);
     if (!r) return null;
-    let b = at != null ? at : nearTs(state, now);
+    let b = at != null ? at : floorTs(state, now);   // 止めた時刻は切り捨て（会議を止めたとき・次を始めたときと同じ）
     if (at == null && b <= r.entry.a) b = r.entry.a + logUnit(state);   // 止めるだけのときは最低1単位残す
     r.entry.b = b;
     if (r.entry.b - r.entry.a < MIN) state.days[r.date].log = state.days[r.date].log.filter((e) => e !== r.entry);
@@ -245,7 +245,8 @@
     let at = null;
     if (r.entry.meetingId) {
       // 切り捨てる（いまより後ろにすると、そのあいだ「会議中」のままになるため）。次に始める作業の開始とも同じ時刻になる
-      at = Math.max(floorTs(state, now), r.entry.a);
+      at = floorTs(state, now);
+      if (at <= r.entry.a) at = r.entry.a + logUnit(state);   // 止めるだけのときは最低1単位残す（作業と同じ）
       const mt = endMeetingEarly(state, now, minOfDay(at));
       if (mt && !mt.skip) at = Math.min(at, atMin(r.date, toMin(mt.end)));
     }
