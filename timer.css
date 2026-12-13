@@ -433,3 +433,15 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .hero .hero-label { color: var(--muted); }
 .hero .hero-num { color: color-mix(in srgb, var(--fg) 80%, transparent); }
 .hero.over .hero-num { color: var(--muted); }
+
+/* 現在時刻：残り作業時間の枠の右上にいつも出す */
+.hero { position: relative; }
+.hero-clock { position: absolute; top: 10px; right: 14px; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+/* 入れ替える感：予約のバーはいまのバーの「次」として少し奥に重ね、入れ替えるときに上下が入れ替わる */
+.due-next { position: relative; z-index: 0; margin: -14px 10px 0; padding-top: 12px; height: 54px; border-top-left-radius: 0; border-top-right-radius: 0; border-top: 0; }
+.due-next .play { width: 50px; }
+.due-next .play svg { display: block; }
+.ctl > .picker { position: relative; z-index: 1; }
+.ctl > .picker, .due-next { transition: transform .3s cubic-bezier(.4,0,.2,1), opacity .3s ease; }
+.ctl.swapping > .picker { transform: translateY(46px) scale(.96); opacity: 0; }
+.ctl.swapping > .due-next { transform: translateY(-52px); margin-left: 0; margin-right: 0; }

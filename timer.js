@@ -287,6 +287,7 @@
   }
   function renderNow() {
     const now = env.now();
+    $("heroClock").textContent = T.clock(now);   // 現在時刻（いつも出す）
     if (heroIsToday && !viewDate) heroToday(T.day(S, today()), T.summary(S, today(), now));
     if (env.demo && !viewDate) {   // 拡張ではバックグラウンドが1分ごとに行う。デモは毎秒確かめる
       const a = T.autoStop(S, now), b = T.autoMeeting(S, now);
@@ -331,7 +332,13 @@
       ["work", "think", "talk", "meeting"].forEach((k) => chip.classList.toggle("dk-" + k, due.kind === k));
       $("nDueName").textContent = due.name;
       $("nDueTime").textContent = "予約 " + due.start + "–" + due.end;
-      $("nDueGo").onclick = () => beginPlan(due.id);
+      // 入れ替える：いまの作業が下へ沈み、予約のバーが上へ上がってから切り替える
+      $("nDueGo").onclick = () => {
+        const ctl = $("nowCard");
+        if (ctl.classList.contains("swapping")) return;
+        ctl.classList.add("swapping");
+        setTimeout(() => { ctl.classList.remove("swapping"); beginPlan(due.id); }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 320);
+      };
       $("nDueX").onclick = () => skipPlan(due.id);
     }
     if (!(run && due)) chip.dataset.key = "";
