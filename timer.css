@@ -371,3 +371,11 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .hero.kc .hero-label { color: color-mix(in srgb, var(--k) 85%, var(--fg)); }
 .hero.kc.warn .hero-label { color: var(--alert); font-weight: 600; }
 .hero { transition: background-color .4s ease; }
+
+/* 止まっているときは、作業のバー（未入力の赤）に合わせる。残り2時間以内は見出しで知らせる */
+.hero.stopped { background: color-mix(in srgb, var(--c-gap) 8%, transparent); }
+.hero.stopped .hero-num { color: color-mix(in srgb, var(--c-gap) 90%, var(--fg)); }
+.hero.stopped .hero-label { color: color-mix(in srgb, var(--c-gap) 85%, var(--fg)); }
+.hero.stopped.warn .hero-label { color: var(--alert); font-weight: 600; }
+.hero.stopped.over { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.hero.stopped.over .hero-num, .hero.stopped.over .hero-label { color: var(--muted); }

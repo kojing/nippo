@@ -287,6 +287,7 @@
     const hk = heroIsToday && !viewDate && run ? (run.entry.kind === "away" ? "away" : T.kindOf(run.entry.kind)) : "";
     ["work", "think", "talk", "meeting", "away"].forEach((k) => $("hero").classList.toggle("k-" + k, hk === k));
     $("hero").classList.toggle("kc", !!hk);
+    $("hero").classList.toggle("stopped", heroIsToday && !viewDate && !run);   // 止まっているときは作業のバーと同じ色（未入力の赤）
     if (run) {
       $("nName").textContent = run.entry.name;
       $("nTime").textContent = T.dur((now - run.entry.a) / T.MIN);
