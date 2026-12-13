@@ -246,6 +246,7 @@
       heroToday(d, sm);
     }
     heroIsToday = !(d.leave && d.leave.kind === "full" && !sm.worked) && !isFuture() && !isPast();
+    $("hero").classList.toggle("today", heroIsToday);   // 今日は塗りつぶしで目立たせる
 
     renderPrompts();
     renderNow();
