@@ -2,18 +2,21 @@
 (function () {
   "use strict";
   const T = window.NippoTimer;
-  const KEY = "nippo-timer-demo";
+  const KEY = "nippo-timer-demo-v2";   // デモの時計を変えたので、前のデモのデータは使わない
   let mem = null;
   let offset = 0;   // デモ用：時刻を進めた分（ミリ秒）
+  // デモの時計：夜中や早朝に開くと勤務時間の外になって試せないので、8時前・20時以降は今日の15:00から始める
+  const base = (() => { const d = new Date(); const h = d.getHours(); if (h >= 8 && h < 20) return 0; d.setHours(15, 0, 0, 0); return d.getTime() - Date.now(); })();
+  const clock = () => Date.now() + base;
   const listeners = [];
   const read = () => { try { const v = localStorage.getItem(KEY); return v ? JSON.parse(v) : mem; } catch (e) { return mem; } };
   const write = (s) => { mem = JSON.parse(JSON.stringify(s)); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
-  const nowMin = () => Math.floor(T.minOfDay(Date.now()));
+  const nowMin = () => Math.floor(T.minOfDay(clock()));
   const clampDay = (m) => Math.max(5, Math.min(24 * 60 - 5, m));
 
   function seed() {
     const s = T.defaults();
-    const date = T.dateStr(Date.now());
+    const date = T.dateStr(clock());
     const n = nowMin();
     const st = clampDay(Math.round((n - 280) / 5) * 5);
     const d = T.day(s, date);
@@ -30,7 +33,7 @@
       { id: T.uid(), kind: "talk", taskId: c.id, name: c.name, project: c.project, a: at(st + 118), b: at(st + 140) },
       { id: T.uid(), kind: "work", taskId: a.id, name: a.name, project: a.project, a: at(st + 232), b: null }
     );
-    a.last = Date.now();
+    a.last = clock();
     // 前日の記録（日付を戻して見られる）
     const y = T.addDays(date, -1), yd = T.day(s, y), aty = (m) => T.atMin(y, m);
     yd.log.push(
@@ -62,15 +65,15 @@
   }
   window.TimerEnv = {
     demo: true,
-    now: () => Date.now() + offset,
-    load: async () => { let s = read(); if (!s || !s.days || !s.days[T.dateStr(Date.now())]) { s = seed(); write(s); } return T.normalize(s); },
+    now: () => clock() + offset,
+    load: async () => { let s = read(); if (!s || !s.days || !s.days[T.dateStr(clock())]) { s = seed(); write(s); } return T.normalize(s); },
     save: async (s) => { write(s); },
     onChange: (fn) => listeners.push(fn),
     fetchEvents: async (date) => { const evs = await demoEvents(date); evs.source = "own"; return evs; },
     _unused: async (date) => {
       if (false) await 0;
       const d = (read() || {}).days || {};
-      const td = T.dateStr(Date.now());
+      const td = T.dateStr(clock());
       if (date === T.addDays(td, 2)) return [{ title: "午前休", allDay: true, category: "" }, { title: "UI定例 #14", start: "15:00", end: "16:00", category: "会議" }];
       if (date === T.addDays(td, 3)) return [{ title: "有給休暇", allDay: true, category: "" }];
       if (date !== td) return [   // 今日以外は昼間の決まった会議
@@ -95,7 +98,7 @@
     // デモ用：2分後に始まる30分の会議を入れる（会議の自動開始と停止を試す）
     demoAddMeeting: async () => {
       const s = T.normalize(read());
-      const now = Date.now() + offset, date = T.dateStr(now), m = Math.floor(T.minOfDay(now));
+      const now = clock() + offset, date = T.dateStr(now), m = Math.floor(T.minOfDay(now));
       const st = Math.min(24 * 60 - 35, Math.ceil((m + 2) / 5) * 5);
       const d = T.day(s, date);
       d.meetings.push({ id: T.uid(), title: "テスト会議", location: "オンライン", joinUrl: "https://zoom.us/j/9876543210", start: T.fromMin(st), end: T.fromMin(st + 30), origStart: T.fromMin(st), origEnd: T.fromMin(st + 30), isBreak: false, project: T.defaultType(s), category: "会議", skip: false });
