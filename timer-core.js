@@ -184,9 +184,20 @@
     if (!p) return null;
     endMeetingEarly(state, now);
     p.started = true;
+    // 予約の開始時刻を過ぎてから始めたら、予約の開始から「いま」までの未入力をこの予約で埋める
+    // （何かを計測中なら埋めない。記録・会議・昼休みのあるところは避け、その後ろから埋める）
+    let from = null;
+    const ps = atMin(date, toMin(p.start));
+    if (!findRunning(state) && ps < floorTs(state, now)) {
+      from = ps;
+      d.log.forEach((e) => { if (e.a < now && e.b != null && e.b > from) from = e.b; });
+      d.meetings.forEach((m) => { if (m.skip || m.allDay) return; const me = atMin(date, toMin(m.end)), ms = atMin(date, toMin(m.start)); if (ms < now && me > from) from = Math.min(me, now); });
+      if (d.lunch) { const ls = atMin(date, toMin(d.lunch.start)), le = atMin(date, toMin(d.lunch.end)); if (ls < now && le > from) from = Math.min(le, now); }
+    }
     const t = p.taskId && state.tasks.find((x) => x.id === p.taskId);
     const e = start(state, { id: t ? t.id : null, name: p.name, kind: p.kind, project: p.project }, now);
     e.planId = p.id;
+    if (from != null && from < e.a) e.a = from;
     return p;
   }
   // 会議が早く終わったとき：いまの会議の終わりを「いま」（丸め）にする
