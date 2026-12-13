@@ -423,6 +423,6 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .chime-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 /* 残り作業時間：「:」はゆっくり薄くなったり戻ったりする（今日だけ） */
-.hero-num .colon { display: inline-block; animation: colon-fade 1s ease-in-out infinite alternate; }   /* 1秒かけて0.7まで薄くなり、1秒かけて戻る */
+.hero-num .colon { display: inline-block; animation: colon-fade 1s linear infinite; }   /* 1秒かけて0.7まで薄くなり、1秒ごとにパッと1へ戻る */
 @keyframes colon-fade { from { opacity: 1; } to { opacity: .7; } }
 @media (prefers-reduced-motion: reduce) { .hero-num .colon { animation: none; } }
