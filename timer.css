@@ -426,3 +426,9 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .hero-num .colon { display: inline-block; animation: colon-fade 1s linear infinite; }   /* 1秒かけて0.7まで薄くなり、1秒ごとにパッと1へ戻る */
 @keyframes colon-fade { from { opacity: 1; } to { opacity: .7; } }
 @media (prefers-reduced-motion: reduce) { .hero-num .colon { animation: none; } }
+
+/* 残り作業時間の枠はいつもグレー（作業の状態や残りの量で色を変えない） */
+.hero, .hero.today { background: color-mix(in srgb, var(--fg) 6%, transparent); box-shadow: none; }
+.hero .hero-label { color: var(--muted); }
+.hero .hero-num { color: color-mix(in srgb, var(--fg) 80%, transparent); }
+.hero.over .hero-num { color: var(--muted); }

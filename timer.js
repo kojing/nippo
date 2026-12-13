@@ -270,7 +270,7 @@
   var heroIsToday = false;   // render より先に呼ばれても困らないように var
   function heroToday(d, sm) {
     const warn = !sm.afterEnd && sm.usable <= 120;
-    $("heroLabel").textContent = warn ? "残り作業時間・2時間を切りました" : "残り作業時間";
+    $("heroLabel").textContent = "残り作業時間";
     const min = Math.max(0, Math.floor(sm.usable));
     // 「:」は1秒ごとに点滅（今日だけ。時計が動いている合図）
     const hm = Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0");
@@ -280,7 +280,7 @@
       box.replaceChildren(String(Math.floor(min / 60)), el("span", { class: "colon", text: ":" }), String(min % 60).padStart(2, "0"));
     }
     $("hero").classList.toggle("over", sm.afterEnd);
-    $("hero").classList.toggle("warn", warn);
+    $("hero").classList.remove("warn");   // 残り時間の色は変えない（グレーのまま）
     const sub = [sm.afterEnd ? "終業時刻を過ぎました" : "終業まで " + T.dur(sm.untilEnd)];
     if (sm.next) sub.push("次 " + sm.next.start + " " + sm.next.title + (sm.next.location ? "（" + sm.next.location + "）" : ""));
     $("mSub").textContent = sub.join("・");
@@ -299,8 +299,7 @@
     // 残り作業時間の枠も、いま進めている区分の色にする（今日だけ）
     const hk = heroIsToday && !viewDate && run ? (run.entry.kind === "away" ? "away" : T.kindOf(run.entry.kind)) : "";
     ["work", "think", "talk", "meeting", "away"].forEach((k) => $("hero").classList.toggle("k-" + k, hk === k));
-    $("hero").classList.toggle("kc", !!hk);
-    $("hero").classList.toggle("stopped", heroIsToday && !viewDate && !run);   // 止まっているときは作業のバーと同じ色（未入力の赤）
+    $("hero").classList.remove("kc", "stopped");   // 残り時間の枠は作業の状態で色を変えない
     if (run) {
       $("nName").textContent = run.entry.name;
       $("nTime").textContent = T.dur((now - run.entry.a) / T.MIN);
