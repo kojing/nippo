@@ -387,3 +387,28 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .name-dd li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 13px; }
 .name-dd li:hover { background: var(--surface); }
 .name-dd .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 予約の時間：止まっているときはバーそのものを予約に（予約の区分の色の点線、右に ▶ 開始と ×） */
+.ctl { flex-direction: column; gap: 0; min-width: 0; }
+.ctl > .picker { flex: none; width: 100%; }
+.picker.due { border-color: var(--dk, var(--c-think)); }
+.picker.dk-work { --dk: var(--c-work); } .picker.dk-think { --dk: var(--c-think); } .picker.dk-talk { --dk: var(--c-talk); } .picker.dk-meeting { --dk: var(--c-meeting); }
+.picker.due .now-dot { background: var(--dk, var(--c-think)); }
+.picker.due .now-name { color: var(--dk, var(--c-think)); font-weight: 600; }
+.picker.due .now-time { color: var(--muted); font-size: 12px; font-weight: 400; }
+.picker.due .pick-toggle { display: none; }
+.picker.due .cur { padding-right: 8px; }
+.picker .play, .picker .skip { position: relative; z-index: 2; align-self: stretch; flex: none; display: grid; place-items: center; border: 0; background: transparent; cursor: pointer; padding: 0; margin: 0; }
+.picker .skip { width: 32px; color: var(--muted); font-size: 16px; }
+.picker .play { width: 48px; border-left: 1px solid color-mix(in srgb, var(--dk, var(--c-think)) 40%, transparent); border-radius: 0 9px 9px 0; background: var(--dk, var(--c-think)); }
+.picker .play span { width: 0; height: 0; border-left: 12px solid #fff; border-top: 7px solid transparent; border-bottom: 7px solid transparent; margin-left: 3px; }
+.picker .play:hover { filter: brightness(1.08); }
+.picker .play[hidden], .picker .skip[hidden] { display: none; }
+/* 作業中に予約の時間が来たら、バーの下に続けて出す */
+.due-strip { min-width: 0; display: flex; align-items: center; gap: 8px; margin: 0 10px; padding: 7px 10px; border-radius: 0 0 10px 10px; font-size: 12px;
+  background: color-mix(in srgb, var(--k, var(--c-think)) 14%, var(--bg)); border: 1px solid color-mix(in srgb, var(--k, var(--c-think)) 35%, transparent); border-top: 0; }
+.due-strip[hidden] { display: none; }
+.due-strip .due-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--k) 80%, var(--fg)); font-weight: 600; }
+.due-strip button { border: 0; background: none; cursor: pointer; font-size: 12px; padding: 2px 4px; white-space: nowrap; }
+.due-strip .due-go { color: color-mix(in srgb, var(--k) 85%, var(--fg)); font-weight: 600; }
+.due-strip .due-x { color: var(--muted); }

@@ -5,7 +5,7 @@ const T = self.NippoTimer;
 const KEY = "timer";
 
 async function load() { const g = await chrome.storage.local.get(KEY); return T.normalize(g[KEY]); }
-async function save(s) { await chrome.storage.local.set({ [KEY]: s }); }
+async function save(s) { T.mergeAdjacent(s); await chrome.storage.local.set({ [KEY]: s }); }   // 同じ内容の記録が続いたら1つに
 
 // 拡張アイコンを押すとサイドパネルが開く
 function setup() {

@@ -48,6 +48,7 @@
     for (const k in s.days) s.days[k].plans = s.days[k].plans || [];
     renameType(s, "チーム作業", "プロジェクト業務");
     delete s.settings.pomo; delete s.settings.focusMin; delete s.pomo;   // ポモドーロはやめた
+    mergeAdjacent(s);
     // 名前に DRE・NRE などが入っているのに既定の種類のままの候補は、その種類に直す
     s.tasks.forEach((t) => { if (!t.typeSet && (t.project === defaultType(s) || !t.project)) { const k = typeByKeyword(s, t.name); if (k) t.project = k; } });
     return s;
@@ -343,6 +344,26 @@
     const t = { id: uid(), name, project: project || typeByKeyword(state, name) || defaultType(state), kind: kindOf(kind), pinned: false, last: Date.now() };
     state.tasks.push(t);
     return t;
+  }
+  // 同じ内容（名前・区分・業務の種類）の記録が続いていたら1つにつなげる（会議は同じ会議どうしだけ）
+  function mergeAdjacent(state) {
+    let n = 0;
+    for (const date of Object.keys(state.days)) {
+      const log = state.days[date].log;
+      if (log.length < 2) continue;
+      log.sort((a, b) => a.a - b.a);
+      for (let i = 1; i < log.length; i++) {
+        const p = log[i - 1], e = log[i];
+        if (p.b == null || e.a > p.b) continue;   // 間があいている（またはまだ計測中）
+        if (p.name !== e.name || kindOf(p.kind) !== kindOf(e.kind) || p.kind !== e.kind || (p.project || "") !== (e.project || "")) continue;
+        if ((p.meetingId || e.meetingId) && p.meetingId !== e.meetingId) continue;
+        p.b = e.b == null ? null : Math.max(p.b, e.b);
+        if (!p.planId && e.planId) p.planId = e.planId;
+        if (e.override) p.override = true;
+        log.splice(i, 1); i--; n++;
+      }
+    }
+    return n;
   }
   function sortedTasks(state) {
     return state.tasks.slice().sort((a, b) => (b.pinned - a.pinned) || (b.last - a.last));
@@ -747,7 +768,7 @@
   g.NippoTimer = {
     MIN, meetingsSoon, meetingsStarting, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
-    parseConfluenceUrl, joinLabel, meetingOf, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, rememberType, setMeetingType, nippoReport,
+    parseConfluenceUrl, joinLabel, meetingOf, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, rememberType, mergeAdjacent, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,
     resolve, summary, nippoText, mergeMeetings,
     KEEP_DAYS, addDays, compactDay, housekeep, pendingByMonth, todayPending, markSent

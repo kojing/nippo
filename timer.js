@@ -45,6 +45,7 @@
 
   async function mut(fn) {
     fn(S);
+    T.mergeAdjacent(S);   // 同じ内容の記録が続いたら1つに
     render();
     if (sheetCtx) refreshSheet();
     await env.save(S);
@@ -93,6 +94,7 @@
     mut((s) => T.startPlan(s, id, env.now()));
   }
   function startTask(t) { beginTask(() => t); }
+  const skipPlan = (id) => mut((s) => { const q = (T.day(s, realToday()).plans || []).find((x) => x.id === id); if (q) q.dismissed = true; });
   $("nStop").onclick = () => mut((s) => T.stopMeeting(s, env.now()));   // 会議の計測を止めたら、会議は早く終わったことにする
   // ---------- 作業のプルダウン（選ぶ・自由入力・候補を消す） ----------
   // 名前の候補：過去2週間に記録した名前を、最後に使った順に最大 limit 件（既定8件。kind で区分を絞る）。q（小文字）を入れたら古い候補も含めて全部から探す
@@ -304,18 +306,38 @@
       $("nTime").textContent = "";
     }
     $("nStop").hidden = !run;
+    // 予約の時間が来ていてまだ始めていないとき：止まっていればバーそのものを予約にし、作業中ならバーの下に続けて出す
+    const due = !viewDate ? T.duePlans(S, now)[0] : null;
+    const pk = $("picker");
+    pk.classList.toggle("due", !run && !!due);
+    ["work", "think", "talk", "meeting"].forEach((k) => pk.classList.toggle("dk-" + k, !run && !!due && due.kind === k));
+    $("nPlay").hidden = $("nSkip").hidden = !(!run && due);
+    if (!run && due) {
+      $("nName").textContent = due.name;
+      $("nTime").textContent = "予約 " + due.start + "–" + due.end;
+      $("nPlay").onclick = () => beginPlan(due.id);
+      $("nSkip").onclick = () => skipPlan(due.id);
+    }
+    const strip = $("dueStrip");
+    strip.hidden = !(run && due);
+    if (run && due) {
+      const key = due.id + "|" + due.start;
+      if (strip.dataset.key !== key) {
+        strip.dataset.key = key;
+        strip.className = "due-strip k-" + due.kind;
+        strip.replaceChildren(
+          el("span", { class: "due-t", text: "予約 " + due.start + "　" + due.name }),
+          el("button", { type: "button", class: "due-go", text: "▶ 切り替える", onclick: () => beginPlan(due.id) }),
+          el("button", { type: "button", class: "due-x", text: "今日はやらない", onclick: () => skipPlan(due.id) }));
+      }
+    } else strip.dataset.key = "";
   }
 
   function renderPrompts() {
     const box = $("prompts");
     const items = [];
     const now = env.now();
-    if (!viewDate) T.duePlans(S, now).forEach((p) => {
-      items.push(prompt("予約の時間です：" + p.name + "（" + p.start + "–" + p.end + "）・まだ始めていません", [
-        ["開始する", () => beginPlan(p.id)],
-        ["今日はやらない", () => mut((s) => { const q = (T.day(s, realToday()).plans || []).find((x) => x.id === p.id); if (q) q.dismissed = true; })]
-      ]));
-    });
+    // 予約の時間（まだ始めていないもの）は、作業のバーにまとめて出す（renderNow）
     if (S.pendingAway) {
       const { a, b } = S.pendingAway;
       items.push(prompt(T.clock(a) + "〜" + T.clock(b) + "（" + T.dur((b - a) / T.MIN) + "）PCから離れていました", [
