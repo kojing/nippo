@@ -694,11 +694,11 @@
     const list = el("ul", { class: "name-dd", role: "listbox" }, sugg.map((t) => el("li", { role: "option",
       onmousedown: (ev) => { ev.preventDefault(); cur.name = t.name; if (c.kind !== "meeting") { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); } c.ddOpen = false; refreshSheet(); } }, [
       el("span", { class: "tag k-" + t.kind, text: T.KIND_LABEL[t.kind] }), el("span", { class: "nm", text: t.name })])));
-    // 下に入りきらなければ上に開き、それでも足りなければ中でスクロールする
+    // いつも入力欄の上に開き、入りきらなければ中でスクロールする
     const place = () => {
       if (list.hidden) return;
       const r = nm.getBoundingClientRect(), below = window.innerHeight - r.bottom - 8, above = r.top - 8;
-      const up = below < Math.min(list.scrollHeight, 240) && above > below;
+      const up = true;   // 編集画面は画面の下にあるので、いつも上に開く
       // 編集画面の外にはみ出しても切れないように、画面に対して位置を決める
       Object.assign(list.style, { position: "fixed", left: r.left + "px", width: r.width + "px", right: "auto",
         top: up ? "auto" : (r.bottom + 4) + "px", bottom: up ? (window.innerHeight - r.top + 4) + "px" : "auto",
