@@ -363,17 +363,16 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .hero.warn { background: color-mix(in srgb, var(--alert) 14%, transparent); }
 .hero.warn .hero-label, .hero.warn .hero-num { color: var(--alert); }
 
-/* 今日の残り作業時間は塗りつぶしで目立たせる（青。残り2時間以内はオレンジ、終業後は灰色） */
-.hero.today { --hero-bg: var(--accent); background: var(--hero-bg); box-shadow: 0 6px 18px color-mix(in srgb, var(--hero-bg) 28%, transparent); }
-.hero.today.warn { --hero-bg: var(--alert); }
-.hero.today.over { --hero-bg: #7b8494; }
-.hero.today .hero-label, .hero.today .hero-num { color: #fff; }
-.hero.today .hero-label { opacity: .85; font-weight: 600; letter-spacing: .04em; }
-.hero.today .hero-num { font-size: 76px; text-shadow: 0 2px 0 rgba(0,0,0,.08); }
-.hero.today .hero-sub { color: rgba(255,255,255,.82); }
-:root[data-theme="dark"] .hero.today .hero-label, :root[data-theme="dark"] .hero.today .hero-num { color: #0d1420; }
-:root[data-theme="dark"] .hero.today .hero-sub { color: rgba(13,20,32,.75); }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .hero.today .hero-label, :root:not([data-theme="light"]) .hero.today .hero-num { color: #0d1420; }
-  :root:not([data-theme="light"]) .hero.today .hero-sub { color: rgba(13,20,32,.75); }
-}
+/* 残量リング（今日だけ）：弧が残りに合わせて短くなる。2時間以内はオレンジ、終業後は灰色 */
+.hero-ring { position: relative; display: grid; place-items: center; }
+.hero-ring .ring { display: none; }
+.hero.today .hero-ring { width: 176px; height: 176px; margin: 2px 0 4px; }
+.hero.today .hero-ring .ring { display: block; position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-track, .ring-val { fill: none; stroke-width: 10; }
+.ring-track { stroke: color-mix(in srgb, var(--accent) 16%, transparent); }
+.ring-val { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+.hero.warn .ring-val { stroke: var(--alert); }
+.hero.warn .ring-track { stroke: color-mix(in srgb, var(--alert) 18%, transparent); }
+.hero.over .ring-val { stroke: var(--muted); }
+.ring-in { position: relative; display: grid; justify-items: center; gap: 2px; }
+.hero.today .hero-num { font-size: 52px; }
