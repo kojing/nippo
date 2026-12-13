@@ -356,12 +356,10 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .picker { height: 52px; box-sizing: border-box; }
 .picker .cur { align-self: stretch; padding-top: 0; padding-bottom: 0; display: flex; align-items: center; }
 
-/* 残り作業時間：2時間以内は警告の色（オレンジ）。「:」は1秒ごとに点滅 */
+/* 残り作業時間：2時間以内は警告の色（オレンジ）。秒は小さく添える */
 :root { --alert: #d06a00; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --alert: #f5a04a; } }
 :root[data-theme="dark"] { --alert: #f5a04a; }
 .hero.warn { background: color-mix(in srgb, var(--alert) 14%, transparent); }
 .hero.warn .hero-label, .hero.warn .hero-num { color: var(--alert); }
-.hero-num .colon { display: inline-block; animation: colon-blink 1s steps(1, end) infinite; }
-@keyframes colon-blink { 50% { opacity: .2; } }
-@media (prefers-reduced-motion: reduce) { .hero-num .colon { animation: none; } }
+.hero-num .sec { font-size: 24px; font-weight: 500; margin-left: 4px; opacity: .6; letter-spacing: 0; }

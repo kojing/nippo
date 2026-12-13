@@ -243,16 +243,9 @@
       $("hero").classList.remove("over", "warn");
       $("mSub").textContent = sm.totals.gap ? "未入力 " + T.dur(sm.totals.gap) : "未入力なし";
     } else {
-      $("heroLabel").textContent = "残り作業時間";
-      // 「:」を1秒ごとに点滅させる（時計が動いている合図）
-      const [hh, mm] = T.dur(sm.usable).split(":");
-      $("mUsable").replaceChildren(hh, el("span", { class: "colon", text: ":" }), mm);
-      $("hero").classList.toggle("over", sm.afterEnd);
-      $("hero").classList.toggle("warn", !sm.afterEnd && sm.usable <= 120);   // 残り2時間以内は警告の色
-      const sub = [sm.afterEnd ? "終業時刻を過ぎました" : d.end + " まで " + T.dur(sm.untilEnd)];
-      if (sm.next) sub.push("次 " + sm.next.start + " " + sm.next.title + (sm.next.location ? "（" + sm.next.location + "）" : ""));
-      $("mSub").textContent = sub.join("・");
+      heroToday(d, sm);
     }
+    heroIsToday = !(d.leave && d.leave.kind === "full" && !sm.worked) && !isFuture() && !isPast();
 
     renderPrompts();
     renderNow();
@@ -264,8 +257,22 @@
     renderSyncTitle();
   }
 
+  // 今日の大きな数字：時:分を大きく、秒を小さく添える（毎秒更新）。残り2時間以内は警告の色
+  var heroIsToday = false;   // render より先に呼ばれても困らないように var
+  function heroToday(d, sm) {
+    $("heroLabel").textContent = "残り作業時間";
+    const sec = Math.max(0, Math.floor(sm.usable * 60));
+    const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, ss = sec % 60;
+    $("mUsable").replaceChildren(h + ":" + String(m).padStart(2, "0"), el("span", { class: "sec", text: String(ss).padStart(2, "0") }));
+    $("hero").classList.toggle("over", sm.afterEnd);
+    $("hero").classList.toggle("warn", !sm.afterEnd && sm.usable <= 120);
+    const sub = [sm.afterEnd ? "終業時刻を過ぎました" : d.end + " まで " + T.dur(sm.untilEnd)];
+    if (sm.next) sub.push("次 " + sm.next.start + " " + sm.next.title + (sm.next.location ? "（" + sm.next.location + "）" : ""));
+    $("mSub").textContent = sub.join("・");
+  }
   function renderNow() {
     const now = env.now();
+    if (heroIsToday && !viewDate) heroToday(T.day(S, today()), T.summary(S, today(), now));
     if (env.demo && !viewDate) {   // 拡張ではバックグラウンドが1分ごとに行う。デモは毎秒確かめる
       const a = T.autoStop(S, now), b = T.autoMeeting(S, now);
       if (a || b) { env.save(S); render(); syncMsg(b ? "会議が始まりました：" + b.title : "「" + a.name + "」を " + T.clock(a.at) + " で止めました"); return; }
