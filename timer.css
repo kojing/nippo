@@ -404,17 +404,18 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .picker .play span { width: 0; height: 0; border-left: 12px solid #fff; border-top: 7px solid transparent; border-bottom: 7px solid transparent; margin-left: 3px; }
 .picker .play:hover { filter: brightness(1.08); }
 .picker .play[hidden], .picker .skip[hidden] { display: none; }
-/* 作業中に予約の時間が来たら、バーの中（■の左）に小さなボタンを出す。高さは変えない */
-.due-chip { position: relative; z-index: 2; flex: none; max-width: 48%; display: inline-flex; align-items: center; margin: 0 8px; height: 32px; border-radius: 8px;
-  background: var(--k, var(--c-think)); color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 2px 6px rgba(0,0,0,.2); overflow: hidden; }
-.due-chip[hidden] { display: none; }
-.due-chip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 12px; height: 100%; }
-.due-chip .due-go { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px 0 9px; font-weight: 600; min-width: 0; }
-.due-chip .due-go svg { flex: none; }
-.due-chip .due-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.due-chip .due-go:hover { background: rgba(255,255,255,.12); }
-.due-chip .due-x { padding: 0 9px 0 6px; color: rgba(255,255,255,.75); border-left: 1px solid rgba(255,255,255,.3); }
-.due-chip .due-x:hover { color: #fff; }
+/* 作業中に予約の時間が来たら、バーの下に予約の開始バー（止まっているときの予約のバーと同じ見た目）を並べる */
+.ctl { flex-direction: column; gap: 6px; }
+.due-next { height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding-left: 12px; border: 1.5px dashed var(--dk, var(--c-think)); border-radius: 12px; background: var(--bg); color: var(--dk, var(--c-think)); overflow: hidden; }
+.due-next[hidden] { display: none; }
+.due-next.dk-work { --dk: var(--c-work); } .due-next.dk-think { --dk: var(--c-think); } .due-next.dk-talk { --dk: var(--c-talk); } .due-next.dk-meeting { --dk: var(--c-meeting); }
+.due-next .due-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dk, var(--c-think)); }
+.due-next .due-nm { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.due-next .due-tm { flex: none; font-size: 12px; color: var(--muted); }
+.due-next .skip { flex: none; width: 30px; height: 100%; border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; padding: 0; }
+.due-next .play { align-self: stretch; flex: none; width: 46px; display: grid; place-items: center; border: 0; padding: 0; cursor: pointer; background: var(--dk, var(--c-think)); }
+.due-next .play span { width: 0; height: 0; border-left: 12px solid #fff; border-top: 7px solid transparent; border-bottom: 7px solid transparent; margin-left: 3px; }
+.due-next .play:hover { filter: brightness(1.08); }
 .picker:not(.idle) .cur { min-width: 0; }
 
 /* 開始時刻を過ぎてもまだ始めていない予約：名前の前に ⚠（予約の区分の色の三角、！は抜き）。色や模様は変えない */

@@ -326,16 +326,11 @@
     // 作業中なら、バーの中（■の左）に予約の小さなボタンを出す（高さは変えない）
     const chip = $("nDue");
     chip.hidden = !(run && due);
-    if (run && due && chip.dataset.key !== due.id + "|" + due.name + "|" + due.kind) {
-      // 毎秒描き直すと押している間にボタンの中身が入れ替わり、押しても反応しないことがあった。変わったときだけ作り直す
-      chip.dataset.key = due.id + "|" + due.name + "|" + due.kind;
-      chip.className = "due-chip k-" + due.kind;
-      // 切り替えのアイコン＋次の作業の名前（次に始めるボタンに見えるように）
-      const ic = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      ic.setAttribute("viewBox", "0 0 16 16"); ic.setAttribute("width", "14"); ic.setAttribute("height", "14"); ic.setAttribute("aria-hidden", "true");
-      ic.innerHTML = '<path d="M2.5 5.5h9M9 3l2.5 2.5L9 8M13.5 10.5h-9M7 8l-2.5 2.5L7 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
-      $("nDueGo").replaceChildren(ic, el("span", { class: "due-nm", text: due.name }));
-      $("nDueGo").title = "予約 " + due.start + "–" + due.end + " に切り替える";
+    if (run && due && chip.dataset.key !== due.id + "|" + due.name + "|" + due.kind + "|" + due.start) {
+      chip.dataset.key = due.id + "|" + due.name + "|" + due.kind + "|" + due.start;   // 変わったときだけ作り直す（押している間に入れ替わらないように）
+      ["work", "think", "talk", "meeting"].forEach((k) => chip.classList.toggle("dk-" + k, due.kind === k));
+      $("nDueName").textContent = due.name;
+      $("nDueTime").textContent = "予約 " + due.start + "–" + due.end;
       $("nDueGo").onclick = () => beginPlan(due.id);
       $("nDueX").onclick = () => skipPlan(due.id);
     }
