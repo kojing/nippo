@@ -458,9 +458,9 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 /* 止まっているときに重ねる予約のバー：上のバー（点線）にも影を付けて重なりを見せる */
 .ctl > .picker.idle:has(~ .due-next:not([hidden])) { box-shadow: 0 6px 14px rgba(0,0,0,.14); }
 
-/* ブロックをつかんで動かす */
-.vt-blk.movable { cursor: grab; touch-action: none; }
-.vt-blk.movable.dragging { cursor: grabbing; z-index: 8; box-shadow: 0 6px 16px rgba(0,0,0,.25); opacity: .95; }
-.vt-tip-move { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
+/* 端のつまみ（時間を伸ばす・縮める）：カーソルを合わせると上下の端に出る。つかみやすいよう当たりを広めに */
+.vt-h { height: 10px; }
+.vt-h::after { width: 36px; margin-left: -18px; height: 4px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25), 0 1px 3px rgba(0,0,0,.25); }
+.vt-blk:hover { cursor: pointer; }
 /* 編集画面の時刻は表示だけ */
 .times.ro { display: flex; gap: 6px; align-items: center; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
