@@ -318,19 +318,16 @@
       $("nPlay").onclick = () => beginPlan(due.id);
       $("nSkip").onclick = () => skipPlan(due.id);
     }
-    const strip = $("dueStrip");
-    strip.hidden = !(run && due);
+    // 作業中なら、バーの中（■の左）に予約の小さなボタンを出す（高さは変えない）
+    const chip = $("nDue");
+    chip.hidden = !(run && due);
     if (run && due) {
-      const key = due.id + "|" + due.start;
-      if (strip.dataset.key !== key) {
-        strip.dataset.key = key;
-        strip.className = "due-strip k-" + due.kind;
-        strip.replaceChildren(
-          el("span", { class: "due-t", text: "予約 " + due.start + "　" + due.name }),
-          el("button", { type: "button", class: "due-go", text: "▶ 切り替える", onclick: () => beginPlan(due.id) }),
-          el("button", { type: "button", class: "due-x", text: "今日はやらない", onclick: () => skipPlan(due.id) }));
-      }
-    } else strip.dataset.key = "";
+      chip.className = "due-chip k-" + due.kind;
+      $("nDueGo").textContent = "▶ " + due.name;
+      $("nDueGo").title = "予約 " + due.start + "–" + due.end + " に切り替える";
+      $("nDueGo").onclick = () => beginPlan(due.id);
+      $("nDueX").onclick = () => skipPlan(due.id);
+    }
   }
 
   function renderPrompts() {

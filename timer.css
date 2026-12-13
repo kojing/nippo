@@ -404,11 +404,10 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .picker .play span { width: 0; height: 0; border-left: 12px solid #fff; border-top: 7px solid transparent; border-bottom: 7px solid transparent; margin-left: 3px; }
 .picker .play:hover { filter: brightness(1.08); }
 .picker .play[hidden], .picker .skip[hidden] { display: none; }
-/* 作業中に予約の時間が来たら、バーの下に続けて出す */
-.due-strip { min-width: 0; display: flex; align-items: center; gap: 8px; margin: 0 10px; padding: 7px 10px; border-radius: 0 0 10px 10px; font-size: 12px;
-  background: color-mix(in srgb, var(--k, var(--c-think)) 14%, var(--bg)); border: 1px solid color-mix(in srgb, var(--k, var(--c-think)) 35%, transparent); border-top: 0; }
-.due-strip[hidden] { display: none; }
-.due-strip .due-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--k) 80%, var(--fg)); font-weight: 600; }
-.due-strip button { border: 0; background: none; cursor: pointer; font-size: 12px; padding: 2px 4px; white-space: nowrap; }
-.due-strip .due-go { color: color-mix(in srgb, var(--k) 85%, var(--fg)); font-weight: 600; }
-.due-strip .due-x { color: var(--muted); }
+/* 作業中に予約の時間が来たら、バーの中（■の左）に小さなボタンを出す。高さは変えない */
+.due-chip { position: relative; z-index: 2; flex: none; max-width: 46%; display: inline-flex; align-items: center; margin-right: 8px; height: 30px; border-radius: 999px; background: #fff; color: color-mix(in srgb, var(--k, var(--c-think)) 85%, #000); box-shadow: 0 1px 3px rgba(0,0,0,.18); overflow: hidden; }
+.due-chip[hidden] { display: none; }
+.due-chip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 12px; height: 100%; }
+.due-chip .due-go { padding: 0 4px 0 10px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.due-chip .due-x { padding: 0 9px 0 4px; color: #8a93a3; }
+.picker:not(.idle) .cur { min-width: 0; }
