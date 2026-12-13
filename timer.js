@@ -257,23 +257,7 @@
     renderSyncTitle();
   }
 
-  // 大きな数字はフラップ式の掲示板のように1文字ずつ板に載せ、変わった文字だけめくる
-  function setFlap(text) {
-    const box = $("mUsable");
-    if (!/^[0-9:]+$/.test(text)) { box.classList.remove("flaps"); box.textContent = text; return; }
-    const chars = text.split("");
-    let tiles = [...box.children];
-    if (!box.classList.contains("flaps") || tiles.length !== chars.length || tiles.some((t, i) => (t.dataset.c === ":") !== (chars[i] === ":"))) {
-      box.classList.add("flaps");
-      box.replaceChildren(...chars.map((c) => el("span", { class: c === ":" ? "fsep" : "flap", "data-c": c, text: c })));
-      return;
-    }
-    tiles.forEach((t, i) => {
-      if (t.dataset.c === chars[i]) return;
-      t.dataset.c = chars[i]; t.textContent = chars[i];
-      t.classList.remove("flip"); void t.offsetWidth; t.classList.add("flip");
-    });
-  }
+  function setFlap(text) { $("mUsable").textContent = text; }   // 大きな数字（ふつうの文字）
   // 今日の大きな数字：残り作業時間（時:分）。残り2時間以内は警告の色
   var heroIsToday = false;   // render より先に呼ばれても困らないように var
   function heroToday(d, sm) {

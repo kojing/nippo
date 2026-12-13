@@ -356,23 +356,9 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .picker { height: 52px; box-sizing: border-box; }
 .picker .cur { align-self: stretch; padding-top: 0; padding-bottom: 0; display: flex; align-items: center; }
 
-/* 残り作業時間：2時間以内は警告の色（オレンジ）。秒は小さく添える */
+/* 残り作業時間：2時間以内は警告の色（オレンジ） */
 :root { --alert: #d06a00; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --alert: #f5a04a; } }
 :root[data-theme="dark"] { --alert: #f5a04a; }
 .hero.warn { background: color-mix(in srgb, var(--alert) 14%, transparent); }
 .hero.warn .hero-label, .hero.warn .hero-num { color: var(--alert); }
-/* フラップ式の掲示板：濃い板に1文字ずつ。真ん中に割れ目の線。変わった文字は上からめくれる */
-.hero-num.flaps { display: inline-flex; align-items: center; gap: 4px; font-size: 52px; letter-spacing: 0; perspective: 400px; margin: 4px 0 2px; }
-.flap { position: relative; display: inline-grid; place-items: center; width: .78em; height: 1.18em; border-radius: 8px;
-  background: #20252f; color: #f3f5f8; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07), inset 0 -2px 0 rgba(0,0,0,.35), 0 2px 4px rgba(0,0,0,.18); overflow: hidden; }
-.flap::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 50%; background: rgba(255,255,255,.05); }
-.flap::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; background: rgba(0,0,0,.55); }
-.fsep { color: var(--accent); width: .3em; text-align: center; transform: translateY(-.04em); }
-.hero.warn .flap { color: #f5a04a; }   /* 板は濃い色なので、ライトでも明るいオレンジ */
-.hero.warn .fsep { color: var(--alert); }
-.hero.over .flap { color: #9aa3b2; }
-body.past .flap { color: #f3f5f8; }
-.flap.flip { animation: flap-flip .45s cubic-bezier(.3,.6,.3,1); transform-origin: 50% 50%; }
-@keyframes flap-flip { 0% { transform: rotateX(80deg); filter: brightness(.6); } 60% { transform: rotateX(-12deg); } 100% { transform: rotateX(0); filter: none; } }
-@media (prefers-reduced-motion: reduce) { .flap.flip { animation: none; } }
