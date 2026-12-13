@@ -316,10 +316,19 @@
     // 会議の計測中は出さない（会議が終わってから出る）
     const due = !viewDate ? T.duePlans(S, now)[0] : null;
     const inMeeting = !!(run && (run.entry.kind === "meeting" || run.entry.meetingId));
-    const show = !!due && !inMeeting;
+    // 止まっているとき（会議が終わった後など）は、バーそのものを予約にして ▶ で始める。作業中は下に入れ替えのバーを重ねる
+    const inBar = !!due && !run;
+    const show = !!due && !!run && !inMeeting;
     const pk = $("picker");
-    pk.classList.remove("due", "dk-work", "dk-think", "dk-talk", "dk-meeting");
-    $("nPlay").hidden = $("nSkip").hidden = true;
+    pk.classList.toggle("due", inBar);
+    ["work", "think", "talk", "meeting"].forEach((k) => pk.classList.toggle("dk-" + k, inBar && due.kind === k));
+    $("nPlay").hidden = $("nSkip").hidden = !inBar;
+    if (inBar) {
+      $("nName").textContent = due.name;
+      $("nTime").textContent = "予約 " + due.start + "–" + due.end;
+      $("nPlay").onclick = () => beginPlan(due.id);
+      $("nSkip").onclick = () => skipPlan(due.id);
+    }
     const chip = $("nDue");
     chip.hidden = !show;
     if (show && chip.dataset.key !== due.id + "|" + due.name + "|" + due.kind + "|" + due.start) {
