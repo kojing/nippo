@@ -183,7 +183,7 @@ label.inline { display: flex; gap: 6px; align-items: center; margin: 2px 0; colo
 .opt.create .nm { flex: 1 1 auto; }
 .new-row { display: grid; gap: 6px; }
 .chips .kdot::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--k); margin-right: 5px; vertical-align: 1px; }
-.vt-blk.c-think, .vt-blk.c-talk { color: #fff; }
+.vt-blk.c-think, .vt-blk.c-talk, .vt-blk.c-work, .vt-blk.c-misc { color: #fff; }   /* 作業（緑）も白い文字 */
 .k-away { --k: var(--c-away); }
 .kind-tabs { display: flex; gap: 4px; padding: 4px 4px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 .kind-tabs .kd { flex: 1; padding: 6px 0; font-size: 13px; }
@@ -325,7 +325,7 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 
 /* 進行中の表現は上の欄と縦のタイムラインでそろえる：区分の色で塗り、斜線がゆっくり流れる（記録中の感じ） */
 .picker:not(.idle) { border-color: var(--k, var(--c-work)); background-color: var(--k, var(--c-work)); color: #fff; }
-.picker.k-work:not(.idle) { color: #10231c; }
+/* 作業（緑）も白い文字（ほかの区分と同じ） */
 .picker:not(.idle) .now-dot { visibility: hidden; width: 0; margin-left: 4px; }
 .picker:not(.idle) .pick-toggle { color: inherit; opacity: .8; }
 .picker:not(.idle), .vt-blk.live {
