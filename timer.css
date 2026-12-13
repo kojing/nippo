@@ -450,3 +450,6 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .due-next .play { margin-top: -22px; height: calc(100% + 22px); padding-top: 22px; box-sizing: border-box; }
 .ctl > .picker:has(~ .due-next:not([hidden])) { box-shadow: 0 6px 14px rgba(0,0,0,.22), 0 1px 3px rgba(0,0,0,.12); }
 .ctl.swapping > .due-next { transform: translateY(-58px); }
+/* 予約のバーの色は、止まっているときの予約のバーと同じに（地は白・予約の区分の色の点線1px・名前は区分の色の太字） */
+.due-next { background: var(--bg); border: 1px dashed var(--dk, var(--c-think)); border-top: 0; border-radius: 0 0 10px 10px; }
+.due-next .play { border-radius: 0 0 9px 0; }
