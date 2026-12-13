@@ -265,14 +265,20 @@
     renderSyncTitle();
   }
 
-  function setFlap(text) { $("mUsable").textContent = text; }   // 大きな数字（ふつうの文字）
+  function setFlap(text) { const b = $("mUsable"); b.dataset.hm = ""; b.textContent = text; }   // 大きな数字（ふつうの文字）
   // 今日の大きな数字：残り作業時間（時:分）。残り2時間以内は警告の色
   var heroIsToday = false;   // render より先に呼ばれても困らないように var
   function heroToday(d, sm) {
     const warn = !sm.afterEnd && sm.usable <= 120;
     $("heroLabel").textContent = warn ? "残り作業時間・2時間を切りました" : "残り作業時間";
     const min = Math.max(0, Math.floor(sm.usable));
-    setFlap(Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0"));
+    // 「:」は1秒ごとに点滅（今日だけ。時計が動いている合図）
+    const hm = Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0");
+    const box = $("mUsable");
+    if (box.dataset.hm !== hm || !box.querySelector(".colon")) {   // 変わったときだけ作り直す（点滅が毎秒やり直しにならないように）
+      box.dataset.hm = hm;
+      box.replaceChildren(String(Math.floor(min / 60)), el("span", { class: "colon", text: ":" }), String(min % 60).padStart(2, "0"));
+    }
     $("hero").classList.toggle("over", sm.afterEnd);
     $("hero").classList.toggle("warn", warn);
     const sub = [sm.afterEnd ? "終業時刻を過ぎました" : "終業まで " + T.dur(sm.untilEnd)];
