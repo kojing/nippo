@@ -135,8 +135,7 @@
     if (!r) return null;
     const d = state.days[r.date];
     const cuts = [];
-    const endAt = atMin(r.date, toMin(d.end));
-    if (endAt > r.entry.a) cuts.push({ at: endAt, reason: "end" });
+    // 会議以外は、終業時刻や予約の終わりでは止めない（■を押すまで続く）。会議が始まったときだけ切り替わる
     d.meetings.forEach((m) => {
       if (m.skip || m.ended || m.allDay || m.isBreak || toMin(m.start) == null) return;
       const at = atMin(r.date, toMin(m.start));
@@ -144,8 +143,6 @@
     });
     const own = r.entry.meetingId && d.meetings.find((x) => x.id === r.entry.meetingId);
     if (own) { const at = atMin(r.date, toMin(own.end)); if (at > r.entry.a) cuts.push({ at, reason: "meetingEnd", title: own.title }); }
-    const plan = r.entry.planId && (d.plans || []).find((p) => p.id === r.entry.planId);
-    if (plan) { const at = atMin(r.date, toMin(plan.end)); if (at > r.entry.a) cuts.push({ at, reason: "plan" }); }
     const hit = cuts.filter((c) => c.at <= now).sort((a, b) => a.at - b.at)[0];
     if (!hit) return null;
     const name = r.entry.name;
