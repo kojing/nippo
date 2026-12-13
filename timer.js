@@ -693,8 +693,20 @@
     const list = el("ul", { class: "name-dd", role: "listbox" }, sugg.map((t) => el("li", { role: "option",
       onmousedown: (ev) => { ev.preventDefault(); cur.name = t.name; if (c.kind !== "meeting") { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); } c.ddOpen = false; refreshSheet(); } }, [
       el("span", { class: "tag k-" + t.kind, text: T.KIND_LABEL[t.kind] }), el("span", { class: "nm", text: t.name })])));
+    // 下に入りきらなければ上に開き、それでも足りなければ中でスクロールする
+    const place = () => {
+      if (list.hidden) return;
+      const r = nm.getBoundingClientRect(), below = window.innerHeight - r.bottom - 8, above = r.top - 8;
+      const up = below < Math.min(list.scrollHeight, 240) && above > below;
+      // 編集画面の外にはみ出しても切れないように、画面に対して位置を決める
+      Object.assign(list.style, { position: "fixed", left: r.left + "px", width: r.width + "px", right: "auto",
+        top: up ? "auto" : (r.bottom + 4) + "px", bottom: up ? (window.innerHeight - r.top + 4) + "px" : "auto",
+        maxHeight: Math.max(120, Math.floor((up ? above : below) - 4)) + "px" });
+    };
     list.hidden = !(c.ddOpen && sugg.length);
-    nm.addEventListener("focus", () => { c.ddOpen = true; list.hidden = !sugg.length; });
+    if (!list.hidden) requestAnimationFrame(place);
+    $("sheet").onscroll = place;   // 編集画面がスクロールしたら位置を合わせ直す
+    nm.addEventListener("focus", () => { c.ddOpen = true; list.hidden = !sugg.length; place(); });
     nm.addEventListener("blur", () => setTimeout(() => { c.ddOpen = false; list.hidden = true; }, 120));
     const names = null;
     const ts = (v, set) => { const i = el("input", { type: "time", step: "300" }); i.value = v; i.onchange = () => i.value && set(i.value); return i; };

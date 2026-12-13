@@ -383,7 +383,7 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 /* 編集画面の名前の候補（入力欄の下にプルダウンで開く） */
 .name-wrap { position: relative; }
 .name-wrap .name-input { width: 100%; box-sizing: border-box; }
-.name-dd { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; margin: 0; padding: 4px; list-style: none; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.name-dd { position: fixed; overflow-y: auto; overscroll-behavior: contain; z-index: 30; margin: 0; padding: 4px; list-style: none; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
 .name-dd li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 13px; }
 .name-dd li:hover { background: var(--surface); }
 .name-dd .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
