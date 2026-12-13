@@ -225,7 +225,7 @@
     const sm = T.summary(S, date, now);
     if (d.leave && d.leave.kind === "full" && !sm.worked) {
       $("heroLabel").textContent = d.leave.title;
-      $("mUsable").textContent = "お休み";
+      setFlap("お休み");
       $("hero").classList.remove("over", "warn");
       $("mSub").textContent = "Outlookの予定から";
     } else if (isFuture()) {
@@ -233,13 +233,13 @@
       const free = sm.r.segs.filter((x) => x.type === "free" && x.a >= sm.r.ws && x.b <= sm.r.we).reduce((n, x) => n + x.b - x.a, 0);
       const planned = sm.r.segs.filter((x) => x.type === "plan").reduce((n, x) => n + x.b - x.a, 0);
       $("heroLabel").textContent = "空き時間";
-      $("mUsable").textContent = T.dur(free);
+      setFlap(T.dur(free));
       $("hero").classList.remove("over", "warn");
       $("mSub").textContent = "会議 " + T.dur(sm.futureMeeting) + "・予約 " + T.dur(planned) + "・" + d.start + "–" + d.end;
     } else if (isPast()) {
       // 過去の日：その日の実働を大きく
       $("heroLabel").textContent = "実働";
-      $("mUsable").textContent = T.dur(sm.worked);
+      setFlap(T.dur(sm.worked));
       $("hero").classList.remove("over", "warn");
       $("mSub").textContent = sm.totals.gap ? "未入力 " + T.dur(sm.totals.gap) : "未入力なし";
     } else {
@@ -257,13 +257,29 @@
     renderSyncTitle();
   }
 
-  // 今日の大きな数字：時:分を大きく、秒を小さく添える（毎秒更新）。残り2時間以内は警告の色
+  // 大きな数字はフラップ式の掲示板のように1文字ずつ板に載せ、変わった文字だけめくる
+  function setFlap(text) {
+    const box = $("mUsable");
+    if (!/^[0-9:]+$/.test(text)) { box.classList.remove("flaps"); box.textContent = text; return; }
+    const chars = text.split("");
+    let tiles = [...box.children];
+    if (!box.classList.contains("flaps") || tiles.length !== chars.length || tiles.some((t, i) => (t.dataset.c === ":") !== (chars[i] === ":"))) {
+      box.classList.add("flaps");
+      box.replaceChildren(...chars.map((c) => el("span", { class: c === ":" ? "fsep" : "flap", "data-c": c, text: c })));
+      return;
+    }
+    tiles.forEach((t, i) => {
+      if (t.dataset.c === chars[i]) return;
+      t.dataset.c = chars[i]; t.textContent = chars[i];
+      t.classList.remove("flip"); void t.offsetWidth; t.classList.add("flip");
+    });
+  }
+  // 今日の大きな数字：残り作業時間（時:分）。残り2時間以内は警告の色
   var heroIsToday = false;   // render より先に呼ばれても困らないように var
   function heroToday(d, sm) {
     $("heroLabel").textContent = "残り作業時間";
-    const sec = Math.max(0, Math.floor(sm.usable * 60));
-    const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, ss = sec % 60;
-    $("mUsable").replaceChildren(h + ":" + String(m).padStart(2, "0"), el("span", { class: "sec", text: String(ss).padStart(2, "0") }));
+    const min = Math.max(0, Math.floor(sm.usable));
+    setFlap(Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0"));
     $("hero").classList.toggle("over", sm.afterEnd);
     $("hero").classList.toggle("warn", !sm.afterEnd && sm.usable <= 120);
     const sub = [sm.afterEnd ? "終業時刻を過ぎました" : d.end + " まで " + T.dur(sm.untilEnd)];
