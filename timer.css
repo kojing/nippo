@@ -452,3 +452,5 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 
 /* 現在時刻：タイムラインの「いま」の線の左（時刻の列）に出す */
 .vt-now-t { position: absolute; left: -40px; top: -9px; width: 36px; text-align: center; font-size: 11px; font-weight: 700; line-height: 16px; border-radius: 4px; background: var(--c-gap); color: #fff; font-variant-numeric: tabular-nums; }
+/* 現在時刻の文字は、左の時刻の列と同じ大きさ・太さ */
+.vt-now-t { font-size: 10px; font-weight: 400; line-height: 14px; top: -8px; width: 34px; }
