@@ -629,7 +629,10 @@
       return {
         status: p ? (overdue ? "予約・まだ始めていません" : "予約") : "予約する",
         draft: p ? { name: p.name, kind: T.kindOf(p.kind), project: T.typeOf(S, p.project), start: p.start, end: p.end } : { name: "", kind: "think", project: T.defaultType(S), start: c.start, end: c.end },
-        save: (s, dr) => { T.savePlan(s, date, Object.assign(p ? { id: p.id, started: p.started } : {}, dr)); T.rememberType(s, s.tasks.find((x) => x.name === dr.name), dr.project); },
+        save: (s, dr) => {
+          // 始めたことのある予約でも、開始をいまより後ろに入れ直したら「まだ始めていない」に戻す（時間が来たらまた知らせる）
+          const fresh = !p || T.atMin(date, T.toMin(dr.start)) > env.now();
+          T.savePlan(s, date, Object.assign(p ? { id: p.id, started: fresh ? false : p.started } : {}, dr, fresh ? { dismissed: false, notified: false } : {})); T.rememberType(s, s.tasks.find((x) => x.name === dr.name), dr.project); },
         remove: p ? { label: "削除", run: (s) => T.deletePlan(s, date, p.id) } : null,
         startNow: p && isToday ? () => beginPlan(p.id) : null
       };

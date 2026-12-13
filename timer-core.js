@@ -355,7 +355,7 @@
       for (let i = 1; i < log.length; i++) {
         const p = log[i - 1], e = log[i];
         if (p.b == null || e.a > p.b) continue;   // 間があいている（またはまだ計測中）
-        if (p.name !== e.name || kindOf(p.kind) !== kindOf(e.kind) || p.kind !== e.kind || (p.project || "") !== (e.project || "")) continue;
+        if (p.name !== e.name || p.kind !== e.kind || typeOf(state, p.project) !== typeOf(state, e.project)) continue;   // 種類が空なのは既定の種類と同じ
         if ((p.meetingId || e.meetingId) && p.meetingId !== e.meetingId) continue;
         p.b = e.b == null ? null : Math.max(p.b, e.b);
         if (!p.planId && e.planId) p.planId = e.planId;
