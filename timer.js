@@ -312,22 +312,17 @@
       $("nTime").textContent = "";
     }
     $("nStop").hidden = !run;
-    // 予約の時間が来ていてまだ始めていないとき：止まっていればバーそのものを予約にし、作業中ならバーの下に続けて出す
+    // 予約の時間が来ていてまだ始めていないとき：作業中でも止まっていても、バーの下に予約のバー（入れ替え）を重ねて出す
+    // 会議の計測中は出さない（会議が終わってから出る）
     const due = !viewDate ? T.duePlans(S, now)[0] : null;
+    const inMeeting = !!(run && (run.entry.kind === "meeting" || run.entry.meetingId));
+    const show = !!due && !inMeeting;
     const pk = $("picker");
-    pk.classList.toggle("due", !run && !!due);
-    ["work", "think", "talk", "meeting"].forEach((k) => pk.classList.toggle("dk-" + k, !run && !!due && due.kind === k));
-    $("nPlay").hidden = $("nSkip").hidden = !(!run && due);
-    if (!run && due) {
-      $("nName").textContent = due.name;
-      $("nTime").textContent = "予約 " + due.start + "–" + due.end;
-      $("nPlay").onclick = () => beginPlan(due.id);
-      $("nSkip").onclick = () => skipPlan(due.id);
-    }
-    // 作業中なら、バーの中（■の左）に予約の小さなボタンを出す（高さは変えない）
+    pk.classList.remove("due", "dk-work", "dk-think", "dk-talk", "dk-meeting");
+    $("nPlay").hidden = $("nSkip").hidden = true;
     const chip = $("nDue");
-    chip.hidden = !(run && due);
-    if (run && due && chip.dataset.key !== due.id + "|" + due.name + "|" + due.kind + "|" + due.start) {
+    chip.hidden = !show;
+    if (show && chip.dataset.key !== due.id + "|" + due.name + "|" + due.kind + "|" + due.start) {
       chip.dataset.key = due.id + "|" + due.name + "|" + due.kind + "|" + due.start;   // 変わったときだけ作り直す（押している間に入れ替わらないように）
       ["work", "think", "talk", "meeting"].forEach((k) => chip.classList.toggle("dk-" + k, due.kind === k));
       $("nDueName").textContent = due.name;
@@ -335,7 +330,7 @@
       $("nDueGo").onclick = () => beginPlan(due.id);
       $("nDueX").onclick = () => skipPlan(due.id);
     }
-    if (!(run && due)) chip.dataset.key = "";
+    if (!show) chip.dataset.key = "";
   }
 
   function renderPrompts() {
