@@ -265,11 +265,6 @@
     $("heroLabel").textContent = "残り作業時間";
     const min = Math.max(0, Math.floor(sm.usable));
     setFlap(Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0"));
-    // 残量リング：分母は勤務時間から会議と昼休みを除いた「一日の作業に使える時間」
-    const span = sm.r.segs.filter((x) => x.a >= sm.r.ws && x.b <= sm.r.we && x.type !== "meeting" && x.type !== "lunch").reduce((n, x) => n + x.b - x.a, 0);
-    const ratio = span > 0 ? Math.max(0, Math.min(1, sm.usable / span)) : 0;
-    const C = 2 * Math.PI * 52;
-    $("ringVal").style.strokeDasharray = (C * ratio).toFixed(1) + " " + C.toFixed(1);
     $("hero").classList.toggle("over", sm.afterEnd);
     $("hero").classList.toggle("warn", !sm.afterEnd && sm.usable <= 120);
     const sub = [sm.afterEnd ? "終業時刻を過ぎました" : d.end + " まで " + T.dur(sm.untilEnd)];

@@ -38,14 +38,8 @@
     </section>
 
     <section class="hero" id="hero">
-      <div class="hero-ring" id="heroRing">
-        <!-- 残量リング：一日の作業に使える時間（勤務時間−会議−昼休み）のうち、残りを弧で見せる（今日だけ） -->
-        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="52"/><circle class="ring-val" id="ringVal" cx="60" cy="60" r="52"/></svg>
-        <div class="ring-in">
-          <span class="hero-label" id="heroLabel">残り作業時間</span>
-          <b class="hero-num" id="mUsable">―</b>
-        </div>
-      </div>
+      <span class="hero-label" id="heroLabel">残り作業時間</span>
+      <b class="hero-num" id="mUsable">―</b>
       <span class="hero-sub" id="mSub"></span>
       <!-- 残り時間と、いまの作業（開始・停止）はひとまとまり -->
       <div class="ctl" id="nowCard">
