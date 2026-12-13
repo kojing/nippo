@@ -464,3 +464,7 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .vt-blk:hover { cursor: pointer; }
 /* 編集画面の時刻は表示だけ */
 .times.ro { display: flex; gap: 6px; align-items: center; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* 区分の選び方は、作業のプルダウンと編集画面で同じ見た目（横いっぱいに等分・同じ高さと文字・選んでいるものは塗り） */
+.kinds.big { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; width: 100%; }
+.kinds.big .kd, .kind-tabs .kd { padding: 6px 0; font-size: 13px; text-align: center; }
+.kind-tabs .kd[aria-pressed="true"] { background: var(--k); color: #fff; border-color: var(--k); }
