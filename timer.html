@@ -49,12 +49,12 @@
           <input type="text" id="pick" placeholder="作業を選ぶ・入力する" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pickList" aria-label="作業を選ぶ・入力する">
           <button type="button" id="pickToggle" class="pick-toggle" aria-label="作業の候補を開く">▾</button>
           <button type="button" id="nStop" class="stop" aria-label="止める" title="止める"><span></span></button>
-          <!-- 作業中に予約の時間が来たら、■の右に次の作業として出す -->
-          <span class="due-chip" id="nDue" hidden><button type="button" class="due-go" id="nDueGo"></button><button type="button" class="due-x" id="nDueX" aria-label="今日はやらない" title="今日はやらない">×</button></span>
           <button type="button" id="nSkip" class="skip" aria-label="今日はやらない" title="今日はやらない" hidden>×</button>
           <button type="button" id="nPlay" class="play" aria-label="予約を開始する" title="開始する" hidden><span></span></button>
           <ul id="pickList" class="pick-list" role="listbox" hidden></ul>
         </div>
+        <!-- 作業中に予約の時間が来たら、バーの右に次の予約を並べる（▶で始める） -->
+        <div class="due-next" id="nDue" hidden><span class="due-dot"></span><span class="due-nm" id="nDueName"></span><button type="button" class="play" id="nDueGo" aria-label="予約を開始する" title="開始する"><span></span></button></div>
       </div>
     </section>
 
