@@ -405,9 +405,14 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .picker .play:hover { filter: brightness(1.08); }
 .picker .play[hidden], .picker .skip[hidden] { display: none; }
 /* 作業中に予約の時間が来たら、バーの中（■の左）に小さなボタンを出す。高さは変えない */
-.due-chip { position: relative; z-index: 2; flex: none; max-width: 46%; display: inline-flex; align-items: center; margin-right: 8px; height: 30px; border-radius: 999px; background: #fff; color: color-mix(in srgb, var(--k, var(--c-think)) 85%, #000); box-shadow: 0 1px 3px rgba(0,0,0,.18); overflow: hidden; }
+.due-chip { position: relative; z-index: 2; flex: none; max-width: 48%; display: inline-flex; align-items: center; margin-right: 8px; height: 32px; border-radius: 8px;
+  background: var(--k, var(--c-think)); color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 2px 6px rgba(0,0,0,.2); overflow: hidden; }
 .due-chip[hidden] { display: none; }
 .due-chip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 12px; height: 100%; }
-.due-chip .due-go { padding: 0 4px 0 10px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.due-chip .due-x { padding: 0 9px 0 4px; color: #8a93a3; }
+.due-chip .due-go { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px 0 9px; font-weight: 600; min-width: 0; }
+.due-chip .due-go svg { flex: none; }
+.due-chip .due-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.due-chip .due-go:hover { background: rgba(255,255,255,.12); }
+.due-chip .due-x { padding: 0 9px 0 6px; color: rgba(255,255,255,.75); border-left: 1px solid rgba(255,255,255,.3); }
+.due-chip .due-x:hover { color: #fff; }
 .picker:not(.idle) .cur { min-width: 0; }

@@ -323,7 +323,11 @@
     chip.hidden = !(run && due);
     if (run && due) {
       chip.className = "due-chip k-" + due.kind;
-      $("nDueGo").textContent = "▶ " + due.name;
+      // 切り替えのアイコン＋次の作業の名前（次に始めるボタンに見えるように）
+      const ic = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      ic.setAttribute("viewBox", "0 0 16 16"); ic.setAttribute("width", "14"); ic.setAttribute("height", "14"); ic.setAttribute("aria-hidden", "true");
+      ic.innerHTML = '<path d="M2.5 5.5h9M9 3l2.5 2.5L9 8M13.5 10.5h-9M7 8l-2.5 2.5L7 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
+      $("nDueGo").replaceChildren(ic, el("span", { class: "due-nm", text: due.name }));
       $("nDueGo").title = "予約 " + due.start + "–" + due.end + " に切り替える";
       $("nDueGo").onclick = () => beginPlan(due.id);
       $("nDueX").onclick = () => skipPlan(due.id);
