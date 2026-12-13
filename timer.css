@@ -352,3 +352,6 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .hero { padding-bottom: 12px; }
 .hero .ctl { justify-self: stretch; width: 100%; margin-top: 2px; text-align: left; }
 .hero .ctl[hidden] { display: none; }
+/* 止まっているときと作業中で高さを変えない（時刻の有無・文字の大きさで高さが変わっていた） */
+.picker { height: 52px; box-sizing: border-box; }
+.picker .cur { align-self: stretch; padding-top: 0; padding-bottom: 0; display: flex; align-items: center; }
