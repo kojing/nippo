@@ -606,7 +606,7 @@
       return {
         status: p ? (overdue ? "予約・まだ始めていません" : "予約") : "予約する",
         draft: p ? { name: p.name, kind: T.kindOf(p.kind), project: T.typeOf(S, p.project), start: p.start, end: p.end } : { name: "", kind: "think", project: T.defaultType(S), start: c.start, end: c.end },
-        save: (s, dr) => T.savePlan(s, date, Object.assign(p ? { id: p.id, started: p.started } : {}, dr)),
+        save: (s, dr) => { T.savePlan(s, date, Object.assign(p ? { id: p.id, started: p.started } : {}, dr)); T.rememberType(s, s.tasks.find((x) => x.name === dr.name), dr.project); },
         remove: p ? { label: "削除", run: (s) => T.deletePlan(s, date, p.id) } : null,
         startNow: p && isToday ? () => beginPlan(p.id) : null
       };
@@ -634,7 +634,7 @@
       return {
         status: "未入力",
         draft: { name: "", kind: "work", project: T.defaultType(S), start: T.fromMin(c.a), end: T.fromMin(c.b) },
-        save: (s, dr) => { const t = T.addTask(s, dr.name, dr.project, dr.kind); T.assignGap(s, date, T.atMin(date, T.toMin(dr.start)), T.atMin(date, T.toMin(dr.end)), Object.assign({}, t, { kind: dr.kind, project: dr.project })); },
+        save: (s, dr) => { const t = T.addTask(s, dr.name, dr.project, dr.kind); T.rememberType(s, t, dr.project); T.assignGap(s, date, T.atMin(date, T.toMin(dr.start)), T.atMin(date, T.toMin(dr.end)), Object.assign({}, t, { kind: dr.kind, project: dr.project })); },
         remove: { label: "離席にする", run: (s, dr) => T.assignGap(s, date, T.atMin(date, T.toMin(dr.start)), T.atMin(date, T.toMin(dr.end)), { id: null, name: "離席", kind: "away" }) }
       };
     }
@@ -680,6 +680,7 @@
       cur.name = nm.value;
       const t = S.tasks.find((x) => x.name === nm.value.trim());
       if (t && c.kind !== "meeting") { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); }
+      else if (!t) { const k = T.typeByKeyword(S, nm.value); if (k) cur.project = k; }   // DRE・NRE などが入っていれば種類を合わせる
       refreshSheet();
       const n = $("sheet").querySelector(".name-input");
       if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
