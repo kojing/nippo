@@ -95,14 +95,9 @@
   function startTask(t) { beginTask(() => t); }
   $("nStop").onclick = () => mut((s) => T.stopMeeting(s, env.now()));   // 会議の計測を止めたら、会議は早く終わったことにする
   // ---------- 作業のプルダウン（選ぶ・自由入力・候補を消す） ----------
-  const pick = $("pick"), list = $("pickList");
-  let hi = 0, armed = null, pickKind = "";   // pickKind：プルダウン上部で選んだ区分（空ならすべて）
-  function options() {
-    const q = pick.value.trim().toLowerCase();
-    const sm = T.summary(S, today(), env.now());
-    const spent = new Map(sm.items.map((x) => [x.name, x.minutes]));
-    const run = T.findRunning(S);
-    // ふだんは過去2週間に実際に記録した名前だけを、最後に使った順に最大6件。文字を入れたら古い候補も含めて全部から探す
+  // 名前の候補：過去2週間に記録した名前を、最後に使った順に最大6件（kind で区分を絞る）。q（小文字）を入れたら古い候補も含めて全部から探す
+  // 作業のプルダウンと編集画面で共通
+  function recentPool(kind, q) {
     const nowTs = env.now(), since = T.dateStr(nowTs - 14 * 864e5);
     const byName = new Map(S.tasks.map((t) => [t.name, t]));
     const recent = new Map();   // 名前 → { name, kind, project, last }
@@ -114,14 +109,24 @@
     };
     Object.keys(S.days).filter((dt) => dt >= since).forEach((dt) => {
       const dd = S.days[dt];
-      dd.log.forEach((e) => { const k = T.kindOf(e.kind); if (e.kind !== "away" && (k !== "meeting" || pickKind === "meeting")) note(e.name, k, e.project, e.b || nowTs); });
-      if (pickKind === "meeting") dd.meetings.forEach((m) => { if (!m.isBreak && !m.allDay && !m.skip && T.atMin(dt, T.toMin(m.start)) <= nowTs) note(m.title, "meeting", m.project, T.atMin(dt, T.toMin(m.start))); });
+      dd.log.forEach((e) => { const k = T.kindOf(e.kind); if (e.kind !== "away" && (k !== "meeting" || kind === "meeting")) note(e.name, k, e.project, e.b || nowTs); });
+      if (kind === "meeting") dd.meetings.forEach((m) => { if (!m.isBreak && !m.allDay && !m.skip && T.atMin(dt, T.toMin(m.start)) <= nowTs) note(m.title, "meeting", m.project, T.atMin(dt, T.toMin(m.start))); });
     });
     const asItem = (r) => { const t = byName.get(r.name); return t ? Object.assign({}, t, { kind: r.kind, project: t.project || r.project }) : { id: null, name: r.name, project: r.project, kind: r.kind, last: r.last, hist: true }; };
-    let pool = [...recent.values()].filter((r) => !pickKind || r.kind === pickKind).sort((a, b) => b.last - a.last).map(asItem);
+    let pool = [...recent.values()].filter((r) => !kind || r.kind === kind).sort((a, b) => b.last - a.last).map(asItem);
     if (q) {   // 探すときは、2週間より前の候補も含める
-      S.tasks.filter((t) => !recent.has(t.name) && !hidden[t.name] && (!pickKind || t.kind === pickKind)).sort((a, b) => b.last - a.last).forEach((t) => pool.push(t));
+      S.tasks.filter((t) => !recent.has(t.name) && !hidden[t.name] && (!kind || t.kind === kind)).sort((a, b) => b.last - a.last).forEach((t) => pool.push(t));
     } else pool = pool.slice(0, 6);
+    return q ? pool.filter((t) => t.name.toLowerCase().includes(q)) : pool;
+  }
+  const pick = $("pick"), list = $("pickList");
+  let hi = 0, armed = null, pickKind = "";   // pickKind：プルダウン上部で選んだ区分（空ならすべて）
+  function options() {
+    const q = pick.value.trim().toLowerCase();
+    const sm = T.summary(S, today(), env.now());
+    const spent = new Map(sm.items.map((x) => [x.name, x.minutes]));
+    const run = T.findRunning(S);
+    const pool = recentPool(pickKind, q);
     const opts = pool.filter((t) => !q || t.name.toLowerCase().includes(q))
       .map((t) => ({ t, spent: spent.get(t.name) || 0, on: !!(run && run.entry.name === t.name && T.kindOf(run.entry.kind) === t.kind) }));
     if (q && !S.tasks.some((t) => t.name.toLowerCase() === q && (!pickKind || t.kind === pickKind))) opts.unshift({ create: pick.value.trim(), kind: pickKind });
@@ -668,14 +673,24 @@
     if (!md) { closeSheet(); return false; }
     if (c.view) { blockPreview(c, md, kids); return true; }
     const cur = c.draft = c.draft || md.draft;
-    const nm = el("input", { type: "text", class: "name-input", placeholder: c.kind === "gap" ? "何をしていましたか？" : "名前", list: "blockNames", "aria-label": "名前" });
+    const nm = el("input", { type: "text", class: "name-input", placeholder: c.kind === "gap" ? "何をしていましたか？" : "名前", "aria-label": "名前" });
     nm.value = cur.name;
-    nm.oninput = () => {
+    // 入力のたびに候補を絞り直す（日本語の変換中は待つ）
+    const onName = () => {
       cur.name = nm.value;
       const t = S.tasks.find((x) => x.name === nm.value.trim());
-      if (t && c.kind !== "meeting") { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); refreshSheet(); const n = $("sheet").querySelector(".name-input"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+      if (t && c.kind !== "meeting") { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); }
+      refreshSheet();
+      const n = $("sheet").querySelector(".name-input");
+      if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
     };
-    const names = el("datalist", { id: "blockNames" }, T.sortedTasks(S).map((t) => el("option", { value: t.name })));
+    nm.oninput = (ev) => { if (!ev.isComposing) onName(); };
+    nm.addEventListener("compositionend", onName);
+    // 名前の候補は入力欄の下にボタンで出す（いまの区分で過去2週間に使った名前・最大6件。入力中はそれで絞る）
+    const sugg = recentPool(c.kind === "meeting" ? "meeting" : cur.kind, (nm.value || "").trim() && !S.tasks.some((t) => t.name === nm.value.trim()) ? nm.value.trim().toLowerCase() : "")
+      .filter((t) => t.name !== cur.name).slice(0, 6);
+    const names = sugg.length ? el("div", { class: "name-sugg" }, sugg.map((t) => el("button", { type: "button", text: t.name,
+      onclick: () => { cur.name = t.name; if (c.kind !== "meeting") { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); } refreshSheet(); } }))) : null;
     const ts = (v, set) => { const i = el("input", { type: "time", step: "300" }); i.value = v; i.onchange = () => i.value && set(i.value); return i; };
     const save = () => {
       cur.name = nm.value.trim();
