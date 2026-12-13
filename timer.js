@@ -226,7 +226,7 @@
     if (d.leave && d.leave.kind === "full" && !sm.worked) {
       $("heroLabel").textContent = d.leave.title;
       $("mUsable").textContent = "お休み";
-      $("hero").classList.remove("over");
+      $("hero").classList.remove("over", "warn");
       $("mSub").textContent = "Outlookの予定から";
     } else if (isFuture()) {
       // 先の日：勤務時間のうち、会議・昼休み・予約で埋まっていない時間
@@ -234,18 +234,21 @@
       const planned = sm.r.segs.filter((x) => x.type === "plan").reduce((n, x) => n + x.b - x.a, 0);
       $("heroLabel").textContent = "空き時間";
       $("mUsable").textContent = T.dur(free);
-      $("hero").classList.remove("over");
+      $("hero").classList.remove("over", "warn");
       $("mSub").textContent = "会議 " + T.dur(sm.futureMeeting) + "・予約 " + T.dur(planned) + "・" + d.start + "–" + d.end;
     } else if (isPast()) {
       // 過去の日：その日の実働を大きく
       $("heroLabel").textContent = "実働";
       $("mUsable").textContent = T.dur(sm.worked);
-      $("hero").classList.remove("over");
+      $("hero").classList.remove("over", "warn");
       $("mSub").textContent = sm.totals.gap ? "未入力 " + T.dur(sm.totals.gap) : "未入力なし";
     } else {
       $("heroLabel").textContent = "残り作業時間";
-      $("mUsable").textContent = T.dur(sm.usable);
+      // 「:」を1秒ごとに点滅させる（時計が動いている合図）
+      const [hh, mm] = T.dur(sm.usable).split(":");
+      $("mUsable").replaceChildren(hh, el("span", { class: "colon", text: ":" }), mm);
       $("hero").classList.toggle("over", sm.afterEnd);
+      $("hero").classList.toggle("warn", !sm.afterEnd && sm.usable <= 120);   // 残り2時間以内は警告の色
       const sub = [sm.afterEnd ? "終業時刻を過ぎました" : d.end + " まで " + T.dur(sm.untilEnd)];
       if (sm.next) sub.push("次 " + sm.next.start + " " + sm.next.title + (sm.next.location ? "（" + sm.next.location + "）" : ""));
       $("mSub").textContent = sub.join("・");
