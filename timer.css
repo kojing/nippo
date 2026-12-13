@@ -453,3 +453,6 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 /* 予約のバーの色は、止まっているときの予約のバーと同じに（地は白・予約の区分の色の点線1px・名前は区分の色の太字） */
 .due-next { background: var(--bg); border: 1px dashed var(--dk, var(--c-think)); border-top: 0; border-radius: 0 0 10px 10px; }
 .due-next .play { border-radius: 0 0 9px 0; }
+/* 予約のバー（止まっているとき・作業中に重ねるとき）の色は、タイムラインの予約と同じ（区分の色を14%敷いた地・区分の色の点線・区分の色の文字） */
+.picker.due { background: color-mix(in srgb, var(--dk, var(--c-think)) 14%, var(--bg)); border-color: var(--dk, var(--c-think)); border-style: dashed; }
+.due-next { background: color-mix(in srgb, var(--dk, var(--c-think)) 14%, var(--bg)); }
