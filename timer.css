@@ -363,3 +363,11 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .hero.warn { background: color-mix(in srgb, var(--alert) 14%, transparent); }
 .hero.warn .hero-label, .hero.warn .hero-num { color: var(--alert); }
 
+
+/* 作業中は、残り作業時間の枠をいまの区分の色にする（地はごく淡く、数字は区分の色）
+   残り2時間以内は、見出しだけオレンジで知らせる（区分の色を優先） */
+.hero.kc { background: color-mix(in srgb, var(--k) 8%, transparent); }
+.hero.kc .hero-num { color: color-mix(in srgb, var(--k) 90%, var(--fg)); }
+.hero.kc .hero-label { color: color-mix(in srgb, var(--k) 85%, var(--fg)); }
+.hero.kc.warn .hero-label { color: var(--alert); font-weight: 600; }
+.hero { transition: background-color .4s ease; }
