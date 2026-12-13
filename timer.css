@@ -347,3 +347,8 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .picker:not(.idle) .pick-toggle { display: none; }
 .picker:not(.idle) .cur { padding-right: 12px; }
 .picker:not(.idle) input { padding-right: 56px; }
+
+/* 残り時間の枠の中に作業のバーを入れる（ひとまとまり） */
+.hero { padding-bottom: 12px; }
+.hero .ctl { justify-self: stretch; width: 100%; margin-top: 2px; text-align: left; }
+.hero .ctl[hidden] { display: none; }

@@ -41,20 +41,20 @@
       <span class="hero-label" id="heroLabel">残り作業時間</span>
       <b class="hero-num" id="mUsable">―</b>
       <span class="hero-sub" id="mSub"></span>
+      <!-- 残り時間と、いまの作業（開始・停止）はひとまとまり -->
+      <div class="ctl" id="nowCard">
+        <div class="picker" id="picker">
+          <span class="now-dot" aria-hidden="true"></span>
+          <div class="cur"><span class="now-name" id="nName"></span><b class="now-time" id="nTime"></b></div>
+          <input type="text" id="pick" placeholder="作業を選ぶ・入力する" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pickList" aria-label="作業を選ぶ・入力する">
+          <button type="button" id="pickToggle" class="pick-toggle" aria-label="作業の候補を開く">▾</button>
+          <button type="button" id="nStop" class="stop" aria-label="止める" title="止める"><span></span></button>
+          <ul id="pickList" class="pick-list" role="listbox" hidden></ul>
+        </div>
+      </div>
     </section>
 
     <section id="prompts"></section>
-
-    <section class="ctl" id="nowCard">
-      <div class="picker" id="picker">
-        <span class="now-dot" aria-hidden="true"></span>
-        <div class="cur"><span class="now-name" id="nName"></span><b class="now-time" id="nTime"></b></div>
-        <input type="text" id="pick" placeholder="作業を選ぶ・入力する" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pickList" aria-label="作業を選ぶ・入力する">
-        <button type="button" id="pickToggle" class="pick-toggle" aria-label="作業の候補を開く">▾</button>
-        <button type="button" id="nStop" class="stop" aria-label="止める" title="止める"><span></span></button>
-        <ul id="pickList" class="pick-list" role="listbox" hidden></ul>
-      </div>
-    </section>
 
     <div class="vt" id="vt"></div>
 
