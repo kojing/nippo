@@ -112,7 +112,13 @@
     const d = day(state, date);
     // 直前に止めた作業の終わり（切り上がっていることがある）と重ならないように
     const lastEnd = d.log.reduce((m, e) => (e.b != null && e.b <= now + logUnit(state) && e.b > m ? e.b : m), 0);
-    if (lastEnd > a) a = lastEnd;
+    if (lastEnd > a) {
+      if (lastEnd <= now) a = lastEnd;
+      else {   // 前の記録の終わりが切り上げで「いま」より後ろ：新しい記録が未来から始まらないよう、前の記録をこの開始で終える
+        d.log.forEach((e) => { if (e.b === lastEnd && e.a < a) e.b = a; });
+        if (d.log.some((e) => e.b === lastEnd)) a = lastEnd;   // 前の記録が短すぎて縮められないときだけ後ろから
+      }
+    }
     d.confirmed = true;
     // 同じ作業にすぐ戻ったら、前の記録をつなげて続ける
     const prev = d.log.find((e) => e.b === a && (task.id ? e.taskId === task.id : e.name === task.name) && e.kind === kindOf(task.kind) && (e.project || "") === (task.project || "") && !e.meetingId && !e.planId);
@@ -190,7 +196,7 @@
     let from = null;
     const ps = atMin(date, toMin(p.start));
     if (!findRunning(state) && ps < floorTs(state, now)) {
-      from = ps;
+      from = Math.max(ps, atMin(date, toMin(d.start)));   // 勤務の開始より前は埋めない
       d.log.forEach((e) => { if (e.a < now && e.b != null && e.b > from) from = e.b; });
       d.meetings.forEach((m) => { if (m.skip || m.allDay) return; const me = atMin(date, toMin(m.end)), ms = atMin(date, toMin(m.start)); if (ms < now && me > from) from = Math.min(me, now); });
       if (d.lunch) { const ls = atMin(date, toMin(d.lunch.start)), le = atMin(date, toMin(d.lunch.end)); if (ls < now && le > from) from = Math.min(le, now); }

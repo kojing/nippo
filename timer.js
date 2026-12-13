@@ -321,7 +321,9 @@
     // 作業中なら、バーの中（■の左）に予約の小さなボタンを出す（高さは変えない）
     const chip = $("nDue");
     chip.hidden = !(run && due);
-    if (run && due) {
+    if (run && due && chip.dataset.key !== due.id + "|" + due.name + "|" + due.kind) {
+      // 毎秒描き直すと押している間にボタンの中身が入れ替わり、押しても反応しないことがあった。変わったときだけ作り直す
+      chip.dataset.key = due.id + "|" + due.name + "|" + due.kind;
       chip.className = "due-chip k-" + due.kind;
       // 切り替えのアイコン＋次の作業の名前（次に始めるボタンに見えるように）
       const ic = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -332,6 +334,7 @@
       $("nDueGo").onclick = () => beginPlan(due.id);
       $("nDueX").onclick = () => skipPlan(due.id);
     }
+    if (!(run && due)) chip.dataset.key = "";
   }
 
   function renderPrompts() {
