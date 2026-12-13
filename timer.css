@@ -404,20 +404,20 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .picker .play span { width: 0; height: 0; border-left: 12px solid #fff; border-top: 7px solid transparent; border-bottom: 7px solid transparent; margin-left: 3px; }
 .picker .play:hover { filter: brightness(1.08); }
 .picker .play[hidden], .picker .skip[hidden] { display: none; }
-/* 作業中に予約の時間が来たら、バーを左右に分けて右に次の予約（予約の区分の色の点線・名前・▶）を並べる。高さは変えない */
-.ctl { flex-direction: row; gap: 8px; align-items: stretch; }
-.ctl > .picker { flex: 11 1 0; width: auto; min-width: 0; }
-.due-next { flex: 9 1 0; min-width: 0; height: 52px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding-left: 12px; border: 2px dashed var(--dk, var(--c-think)); border-radius: 12px; background: var(--bg); color: var(--dk, var(--c-think)); overflow: hidden; }
-.due-next[hidden] { display: none; }
-.due-next.dk-work { --dk: var(--c-work); } .due-next.dk-think { --dk: var(--c-think); } .due-next.dk-talk { --dk: var(--c-talk); } .due-next.dk-meeting { --dk: var(--c-meeting); }
-.due-next .due-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dk, var(--c-think)); }
-.due-next .due-nm { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.due-next .play { align-self: stretch; flex: none; width: 46px; display: grid; place-items: center; border: 0; padding: 0; cursor: pointer; background: var(--dk, var(--c-think)); }
-.due-next .play span { width: 0; height: 0; border-left: 12px solid #fff; border-top: 7px solid transparent; border-bottom: 7px solid transparent; margin-left: 3px; }
-.due-next .play:hover { filter: brightness(1.08); }
+/* 作業中に予約の時間が来たら、バーの中（■の左）に小さなボタンを出す。高さは変えない */
+.due-chip { position: relative; z-index: 2; flex: none; max-width: 48%; display: inline-flex; align-items: center; margin: 0 8px; height: 32px; border-radius: 8px;
+  background: var(--k, var(--c-think)); color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 2px 6px rgba(0,0,0,.2); overflow: hidden; }
+.due-chip[hidden] { display: none; }
+.due-chip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 12px; height: 100%; }
+.due-chip .due-go { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px 0 9px; font-weight: 600; min-width: 0; }
+.due-chip .due-go svg { flex: none; }
+.due-chip .due-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.due-chip .due-go:hover { background: rgba(255,255,255,.12); }
+.due-chip .due-x { padding: 0 9px 0 6px; color: rgba(255,255,255,.75); border-left: 1px solid rgba(255,255,255,.3); }
+.due-chip .due-x:hover { color: #fff; }
 .picker:not(.idle) .cur { min-width: 0; }
 
-/* 開始時刻を過ぎてもまだ始めていない予約：名前の前に ⚠（白地に黒のアイコン）。色や模様は変えない */
-.vt-name[data-late]::before { content: ""; display: inline-block; vertical-align: -3px; width: 16px; height: 16px; margin-right: 5px; border-radius: 4px;
-  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.2 14.3 13.3H1.7Z' fill='none' stroke='%23111' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M8 6.4v3.4' stroke='%23111' stroke-width='1.6' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='11.6' r='.95' fill='%23111'/%3E%3C/svg%3E") center / 12px no-repeat;
-  box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+/* 開始時刻を過ぎてもまだ始めていない予約：名前の前に ⚠（白い三角、！は抜き）。色や模様は変えない */
+.vt-name[data-late]::before { content: ""; display: inline-block; vertical-align: -3px; width: 16px; height: 15px; margin-right: 5px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 15'%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M8 .6c.5 0 .9.3 1.2.7l6.4 11.2c.5.9-.1 2-1.2 2H1.6c-1.1 0-1.7-1.1-1.2-2L6.8 1.3C7.1.9 7.5.6 8 .6ZM7.1 4.8h1.8l-.3 5H7.4ZM8 10.9a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  filter: drop-shadow(0 0 1px rgba(0,0,0,.45)); }

@@ -322,11 +322,17 @@
     const chip = $("nDue");
     chip.hidden = !(run && due);
     if (run && due && chip.dataset.key !== due.id + "|" + due.name + "|" + due.kind) {
-      chip.dataset.key = due.id + "|" + due.name + "|" + due.kind;   // 変わったときだけ作り直す（押している間に入れ替わらないように）
-      ["work", "think", "talk", "meeting"].forEach((k) => chip.classList.toggle("dk-" + k, due.kind === k));
-      $("nDueName").textContent = due.name;
-      chip.title = "予約 " + due.start + "–" + due.end;
+      // 毎秒描き直すと押している間にボタンの中身が入れ替わり、押しても反応しないことがあった。変わったときだけ作り直す
+      chip.dataset.key = due.id + "|" + due.name + "|" + due.kind;
+      chip.className = "due-chip k-" + due.kind;
+      // 切り替えのアイコン＋次の作業の名前（次に始めるボタンに見えるように）
+      const ic = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      ic.setAttribute("viewBox", "0 0 16 16"); ic.setAttribute("width", "14"); ic.setAttribute("height", "14"); ic.setAttribute("aria-hidden", "true");
+      ic.innerHTML = '<path d="M2.5 5.5h9M9 3l2.5 2.5L9 8M13.5 10.5h-9M7 8l-2.5 2.5L7 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
+      $("nDueGo").replaceChildren(ic, el("span", { class: "due-nm", text: due.name }));
+      $("nDueGo").title = "予約 " + due.start + "–" + due.end + " に切り替える";
       $("nDueGo").onclick = () => beginPlan(due.id);
+      $("nDueX").onclick = () => skipPlan(due.id);
     }
     if (!(run && due)) chip.dataset.key = "";
   }
@@ -394,7 +400,7 @@
       // 進行中：止めていない記録、または計測中の会議（会議の区間は会議のIDで記録とつながる）。表現は上の欄と同じ
       const live = !x.future && x.b >= Math.floor(nowMin) && ((f && f.entry.b == null) || (run && run.entry.b == null && run.entry.meetingId && x.type === "meeting" && x.ref === run.entry.meetingId));
       const blk = el("div", {
-        class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.type === "plan" && isLatePlan(x) ? " late" : "") + (x.future ? " future" : "") + (live ? " live" : "") + (h < 40 ? " thin" : "") + (h < 16 ? " tiny" : ""),
+        class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.future ? " future" : "") + (live ? " live" : "") + (h < 40 ? " thin" : "") + (h < 16 ? " tiny" : ""),
         style: "top:" + y(x.a) + ";height:" + Math.max(2, h - 1).toFixed(1) + "px",
         "data-label": (x.type === "gap" ? "未入力" : (x.name || "") + (x.type !== "work" && T.KIND_LABEL[x.type] && x.type !== "away" ? "（" + T.KIND_LABEL[x.type] + "）" : "")) + "　" + T.fromMin(x.a) + "–" + T.fromMin(x.b) + "・" + T.dur(x.b - x.a),
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
