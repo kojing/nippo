@@ -713,7 +713,7 @@
     if (!md) { closeSheet(); return false; }
     if (c.view) { blockPreview(c, md, kids); return true; }
     const cur = c.draft = c.draft || md.draft;
-    const nm = el("input", { type: "text", class: "name-input", placeholder: c.kind === "gap" ? "何をしていましたか？" : c.kind === "plan" ? "" : "名前", "aria-label": "名前" });
+    const nm = el("input", { type: "text", class: "name-input", placeholder: c.kind === "gap" || c.kind === "plan" ? "" : "名前", "aria-label": "名前" });
     nm.value = cur.name;
     // 入力のたびに候補を絞り直す（日本語の変換中は待つ）
     const onName = () => {
@@ -753,7 +753,7 @@
     const ts = (v, set) => { const i = el("input", { type: "time", step: "300" }); i.value = v; i.onchange = () => i.value && set(i.value); return i; };
     const save = () => {
       cur.name = nm.value.trim();
-      if (!cur.name && c.kind === "plan") cur.name = T.KIND_LABEL[cur.kind] || "予約";   // 予約は名前がなくてもよい（区分の名前にする）
+      if (!cur.name && (c.kind === "plan" || c.kind === "gap")) cur.name = T.KIND_LABEL[cur.kind] || "作業";   // 予約と未入力は名前がなくてもよい（区分の名前にする）
       if (!cur.name) { nm.focus(); return; }
       if (cur.end && T.toMin(cur.end) <= T.toMin(cur.start)) return;
       mut((s) => md.save(s, Object.assign({}, cur)));
