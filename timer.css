@@ -434,25 +434,21 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .hero .hero-num { color: color-mix(in srgb, var(--fg) 80%, transparent); }
 .hero.over .hero-num { color: var(--muted); }
 
-/* 現在時刻：残り作業時間の枠の右上にいつも出す */
-.hero { position: relative; }
-.hero-clock { position: absolute; top: 10px; right: 14px; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 /* 入れ替える感：予約のバーはいまのバーの「次」として少し奥に重ね、入れ替えるときに上下が入れ替わる */
 .due-next { position: relative; z-index: 0; margin: -14px 10px 0; padding-top: 12px; height: 54px; border-top-left-radius: 0; border-top-right-radius: 0; border-top: 0; }
 .due-next .play { width: 50px; }
 .due-next .play svg { display: block; }
 .ctl > .picker { position: relative; z-index: 1; }
-.ctl > .picker, .due-next { transition: transform .3s cubic-bezier(.4,0,.2,1), opacity .3s ease; }
-.ctl.swapping > .picker { transform: translateY(46px) scale(.96); opacity: 0; }
-.ctl.swapping > .due-next { transform: translateY(-52px); margin-left: 0; margin-right: 0; }
 /* もっと重ねる：予約のバーを上のバーの下へ深くもぐらせ、上のバーに影を落とす */
 .due-next { margin: -24px 14px 0; padding-top: 22px; height: 64px; background: color-mix(in srgb, var(--fg) 4%, var(--bg)); }
 .due-next .play { margin-top: -22px; height: calc(100% + 22px); padding-top: 22px; box-sizing: border-box; }
 .ctl > .picker:has(~ .due-next:not([hidden])) { box-shadow: 0 6px 14px rgba(0,0,0,.22), 0 1px 3px rgba(0,0,0,.12); }
-.ctl.swapping > .due-next { transform: translateY(-58px); }
 /* 予約のバーの色は、止まっているときの予約のバーと同じに（地は白・予約の区分の色の点線1px・名前は区分の色の太字） */
 .due-next { background: var(--bg); border: 1px dashed var(--dk, var(--c-think)); border-top: 0; border-radius: 0 0 10px 10px; }
 .due-next .play { border-radius: 0 0 9px 0; }
 /* 予約のバー（止まっているとき・作業中に重ねるとき）の色は、タイムラインの予約と同じ（区分の色を14%敷いた地・区分の色の点線・区分の色の文字） */
 .picker.due { background: color-mix(in srgb, var(--dk, var(--c-think)) 14%, var(--bg)); border-color: var(--dk, var(--c-think)); border-style: dashed; }
 .due-next { background: color-mix(in srgb, var(--dk, var(--c-think)) 14%, var(--bg)); }
+
+/* 現在時刻：タイムラインの「いま」の線の左（時刻の列）に出す */
+.vt-now-t { position: absolute; left: -40px; top: -9px; width: 36px; text-align: center; font-size: 11px; font-weight: 700; line-height: 16px; border-radius: 4px; background: var(--c-gap); color: #fff; font-variant-numeric: tabular-nums; }

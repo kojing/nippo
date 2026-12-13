@@ -287,7 +287,7 @@
   }
   function renderNow() {
     const now = env.now();
-    $("heroClock").textContent = T.clock(now);   // 現在時刻（いつも出す）
+    if ($("vtNowT")) $("vtNowT").textContent = T.clock(now);   // 「いま」の線の現在時刻
     if (heroIsToday && !viewDate) heroToday(T.day(S, today()), T.summary(S, today(), now));
     if (env.demo && !viewDate) {   // 拡張ではバックグラウンドが1分ごとに行う。デモは毎秒確かめる
       const a = T.autoStop(S, now), b = T.autoMeeting(S, now);
@@ -332,13 +332,7 @@
       ["work", "think", "talk", "meeting"].forEach((k) => chip.classList.toggle("dk-" + k, due.kind === k));
       $("nDueName").textContent = due.name;
       $("nDueTime").textContent = "予約 " + due.start + "–" + due.end;
-      // 入れ替える：いまの作業が下へ沈み、予約のバーが上へ上がってから切り替える
-      $("nDueGo").onclick = () => {
-        const ctl = $("nowCard");
-        if (ctl.classList.contains("swapping")) return;
-        ctl.classList.add("swapping");
-        setTimeout(() => { ctl.classList.remove("swapping"); beginPlan(due.id); }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 320);
-      };
+      $("nDueGo").onclick = () => beginPlan(due.id);
       $("nDueX").onclick = () => skipPlan(due.id);
     }
     if (!(run && due)) chip.dataset.key = "";
@@ -428,7 +422,7 @@
       }
       nodes.push(blk);
     }
-    if (!past && nowMin >= top && nowMin <= bottom) nodes.push(el("div", { class: "vt-now", style: "top:" + y(nowMin) }));
+    if (!past && nowMin >= top && nowMin <= bottom) nodes.push(el("div", { class: "vt-now", style: "top:" + y(nowMin) }, [el("span", { class: "vt-now-t", id: "vtNowT", text: T.clock(env.now()) })]));   // 現在時刻を「いま」の線に出す
     vt.replaceChildren(...nodes);
     // 空いている「これから」の時間をタップすると予約できる
     // 「これから」の空いている所をドラッグして枠を作る（タップだけなら1時間）→ 詳細を設定する
