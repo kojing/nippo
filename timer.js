@@ -689,8 +689,14 @@
     // 名前の候補は入力欄の下にボタンで出す（いまの区分で過去2週間に使った名前・最大6件。入力中はそれで絞る）
     const sugg = recentPool(c.kind === "meeting" ? "meeting" : cur.kind, (nm.value || "").trim() && !S.tasks.some((t) => t.name === nm.value.trim()) ? nm.value.trim().toLowerCase() : "")
       .filter((t) => t.name !== cur.name).slice(0, 6);
-    const names = sugg.length ? el("div", { class: "name-sugg" }, sugg.map((t) => el("button", { type: "button", text: t.name,
-      onclick: () => { cur.name = t.name; if (c.kind !== "meeting") { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); } refreshSheet(); } }))) : null;
+    // 入力欄を押すと下にプルダウンで開く（入力中も開いたまま）
+    const list = el("ul", { class: "name-dd", role: "listbox" }, sugg.map((t) => el("li", { role: "option",
+      onmousedown: (ev) => { ev.preventDefault(); cur.name = t.name; if (c.kind !== "meeting") { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); } c.ddOpen = false; refreshSheet(); } }, [
+      el("span", { class: "tag k-" + t.kind, text: T.KIND_LABEL[t.kind] }), el("span", { class: "nm", text: t.name })])));
+    list.hidden = !(c.ddOpen && sugg.length);
+    nm.addEventListener("focus", () => { c.ddOpen = true; list.hidden = !sugg.length; });
+    nm.addEventListener("blur", () => setTimeout(() => { c.ddOpen = false; list.hidden = true; }, 120));
+    const names = null;
     const ts = (v, set) => { const i = el("input", { type: "time", step: "300" }); i.value = v; i.onchange = () => i.value && set(i.value); return i; };
     const save = () => {
       cur.name = nm.value.trim();
@@ -703,7 +709,7 @@
     kids.push(
       el("div", { class: "sheet-head" }, [el("span", { class: "st" + (md.live || /進行中/.test(md.status) ? " live" : ""), text: md.status })]),
       el("div", { class: "times" }, [ts(cur.start, (v) => { cur.start = v; }), el("span", { text: "〜" }), md.live ? el("span", { class: "muted", text: "いま" }) : ts(cur.end, (v) => { cur.end = v; })]),
-      nm, names,
+      el("div", { class: "name-wrap" }, [nm, list]),
       kindChips(cur.kind, (k) => { cur.kind = k; refreshSheet(); }),
       typeChips(cur.project, (t) => { cur.project = t; refreshSheet(); }),
       md.note ? el("div", { class: "muted", text: md.note }) : null,

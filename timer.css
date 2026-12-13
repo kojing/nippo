@@ -174,7 +174,7 @@ label.inline { display: flex; gap: 6px; align-items: center; margin: 2px 0; colo
 #arcStatus { margin: 0; }
 
 .k-work { --k: var(--c-work); } .k-think { --k: var(--c-think); } .k-talk { --k: var(--c-talk); } .k-meeting { --k: var(--c-meeting); }
-.opt .tag { flex: none; font-size: 11px; line-height: 1; padding: 3px 5px; border-radius: 4px; color: var(--k); background: color-mix(in srgb, var(--k) 14%, transparent); }
+.opt .tag, .name-dd .tag { flex: none; font-size: 11px; line-height: 1; padding: 3px 5px; border-radius: 4px; color: var(--k); background: color-mix(in srgb, var(--k) 14%, transparent); }
 .kinds { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .kd { padding: 3px 8px; font-size: 12px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--k) 50%, transparent); color: var(--k); background: var(--bg); }
 .kd:hover, .kd.on { background: var(--k); color: #fff; border-color: var(--k); }
@@ -380,7 +380,10 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .hero.stopped.over { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .hero.stopped.over .hero-num, .hero.stopped.over .hero-label { color: var(--muted); }
 
-/* 編集画面の名前の候補（入力欄の下にボタンで並べる） */
-.name-sugg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -2px; }
-.name-sugg button { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.name-sugg button:hover { border-color: var(--accent); color: var(--accent); }
+/* 編集画面の名前の候補（入力欄の下にプルダウンで開く） */
+.name-wrap { position: relative; }
+.name-wrap .name-input { width: 100%; box-sizing: border-box; }
+.name-dd { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; margin: 0; padding: 4px; list-style: none; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.name-dd li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+.name-dd li:hover { background: var(--surface); }
+.name-dd .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
