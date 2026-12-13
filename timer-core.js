@@ -28,7 +28,7 @@
       settings: {
         start: "09:30", end: "18:30", lunch: true, lunchStart: "12:00", lunchEnd: "13:00",
         logRoundMin: 5, viewPageId: "", cfBase: "", theme: "",
-        leaveFull: "全休、一日休、終日休、有給、有休、年休、休暇、代休、振休、特休", leaveAm: "午前休、午前半休、AM休", leavePm: "午後休、午後半休、PM休", workTypes: "プロジェクト業務、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, outlookEvery: "15", workCats: "制作、作業"
+        leaveFull: "全休、一日休、終日休、有給、有休、年休、休暇、代休、振休、特休", leaveAm: "午前休、午前半休、AM休", leavePm: "午後休、午後半休、PM休", workTypes: "プロジェクト業務、基礎研究（DRE）、非開発業務（NRE）", reportPageId: "", restMin: 5, idleMin: 5, gapMin: 3, roundMin: 15, autoOutlook: true, outlookEvery: "15", endChime: true, workCats: "制作、作業"
       },
       tasks: [],
       days: {},

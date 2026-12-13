@@ -275,7 +275,7 @@
     setFlap(Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0"));
     $("hero").classList.toggle("over", sm.afterEnd);
     $("hero").classList.toggle("warn", warn);
-    const sub = [sm.afterEnd ? "終業時刻を過ぎました" : d.end + " まで " + T.dur(sm.untilEnd)];
+    const sub = [sm.afterEnd ? "終業時刻を過ぎました" : "終業まで " + T.dur(sm.untilEnd)];
     if (sm.next) sub.push("次 " + sm.next.start + " " + sm.next.title + (sm.next.location ? "（" + sm.next.location + "）" : ""));
     $("mSub").textContent = sub.join("・");
   }
@@ -879,7 +879,8 @@
   // ---------- 設定 ----------
   $("hSettings").onclick = () => { $("settingsCard").hidden = !$("settingsCard").hidden; $("hSettings").classList.toggle("on", !$("settingsCard").hidden); $("hSettings").classList.toggle("on", !$("settingsCard").hidden); render(); if (!$("settingsCard").hidden) $("settingsCard").scrollIntoView({ behavior: "smooth" }); };
   const SET = { sEvery: "outlookEvery", sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sIdle: "idleMin", sRound: "roundMin", sLogRound: "logRoundMin", sWorkCats: "workCats", sTypes: "workTypes", sLeaveFull: "leaveFull", sLeaveAm: "leaveAm", sLeavePm: "leavePm", sReport: "reportPageId", sView: "viewPageId" };
-  const CHK = { sLunch: "lunch", sAuto: "autoOutlook" };
+  const CHK = { sLunch: "lunch", sAuto: "autoOutlook", sChime: "endChime" };
+  $("chimeTry").onclick = () => window.NippoChime && window.NippoChime(0.5);
   async function renderArchive() {
     const pend = Object.values(T.pendingByMonth(S)).reduce((n, m) => n + Object.keys(m).length, 0);
     const local = Object.keys(S.days).length;

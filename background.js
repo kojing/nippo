@@ -90,13 +90,19 @@ async function refresh(s) {
   // 予約の時間になったら知らせる（始めるのは手動）
   const due = T.duePlans(s, now).filter((p) => !p.notified);
   due.forEach((p) => { p.notified = true; });
-  if (cut || met || soon.length || starting.length || due.length) {
+  // 終業時刻になったら知らせてチャイムを鳴らす（その日1回。終業時刻を延ばしたら、延ばした時刻でもう一度）
+  const td = T.dateStr(now), tday = s.days[td];
+  const endAt = tday && !(tday.leave && tday.leave.kind === "full") ? T.atMin(td, T.toMin(tday.end)) : null;
+  const endNow = endAt != null && now >= endAt && now < endAt + 10 * T.MIN && tday.endNotified !== tday.end;
+  if (endNow) tday.endNotified = tday.end;
+  if (cut || met || soon.length || starting.length || due.length || endNow) {
     await save(s);   // 保存すると onChanged でもう一度 refresh が呼ばれる（バッジはそこで直す）
     // 会議は本文に場所、入口があれば「Zoomに入る」。同じIDなので「時間です」は3分前の通知を置き換える
     const meet = (m, title) => notify("meet:" + m.id, title + m.title, m.location || "", m.joinUrl ? [T.joinLabel(m.joinUrl) + "に入る"] : []);
     soon.forEach((m) => meet(m, "会議が始まります："));
     starting.forEach((m) => meet(m, "時間です："));
     due.forEach((p) => notify("plan:" + p.id, "時間です：" + p.name, "", ["開始する"]));
+    if (endNow) { notify("end", "終業時刻です（" + tday.end + "）", "", []); if (s.settings.endChime !== false) chime(); }
     return;
   }
   const date = T.dateStr(now);
@@ -113,6 +119,16 @@ async function refresh(s) {
     await chrome.action.setTitle({ title: run ? "作業中：" + run.entry.name : "作業が止まっています" });
   }
   chrome.idle.setDetectionInterval(Math.max(60, (+s.settings.idleMin || 5) * 60));
+}
+
+// 終業のチャイム：見えないページ（offscreen）を開いて鳴らす
+async function chime() {
+  try {
+    const has = chrome.offscreen.hasDocument ? await chrome.offscreen.hasDocument() : false;
+    if (!has) await chrome.offscreen.createDocument({ url: "offscreen.html", reasons: ["AUDIO_PLAYBACK"], justification: "終業時刻のチャイム" });
+    await chrome.runtime.sendMessage({ type: "chime", volume: 0.5 });
+    await chrome.offscreen.closeDocument().catch(() => {});
+  } catch (e) { console.warn("チャイムを鳴らせませんでした", e); }
 }
 
 function notify(id, title, message, buttons) {
