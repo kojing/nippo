@@ -571,10 +571,12 @@
     const hm = (min) => Math.max(u, Math.round(min / u) * u);
     const total = (list) => String(+(list.reduce((a, x) => a + hm(x.minutes), 0) / 60).toFixed(2));
     const lines = [];
-    [["meeting", "会議"], ["think", "検討"], ["work", "作業"], ["talk", "相談"]].forEach(([k, label], i) => {
+    // 何もない区分は出さない。合計時間は半角（例：0.75h）
+    [["meeting", "会議"], ["think", "検討"], ["work", "作業"], ["talk", "相談"]].forEach(([k, label]) => {
       const list = sec(k);
-      if (i) lines.push("");
-      lines.push("■" + label + "（" + total(list) + "ｈ）");
+      if (!list.length) return;
+      if (lines.length) lines.push("");
+      lines.push("■" + label + "（" + total(list) + "h）");
       list.forEach((x) => lines.push("　●" + x.name));
     });
     return { text: lines.join("\n"), count: its.length, minutes: its.reduce((a, x) => a + x.minutes, 0) };
