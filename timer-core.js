@@ -99,7 +99,7 @@
     const r = findRunning(state);
     if (!r) return null;
     let b = at != null ? at : floorTs(state, now);   // 止めた時刻は切り捨て（会議を止めたとき・次を始めたときと同じ）
-    if (at == null && b <= r.entry.a) b = r.entry.a + logUnit(state);   // 止めるだけのときは最低1単位残す
+    if (at == null && b <= r.entry.a) b = Math.max(r.entry.a + MIN, now);   // 1単位に満たないときは、いまで止める（未来の時刻にしない）
     r.entry.b = b;
     if (r.entry.b - r.entry.a < MIN) state.days[r.date].log = state.days[r.date].log.filter((e) => e !== r.entry);
     return r.entry;
@@ -176,7 +176,7 @@
     if (!d || !d.plans) return [];
     const m = minOfDay(now);
     // 始めたことがあっても、会議などで止まって計測していなければ、予約の時間内はもう一度出す（■で止めたときは予約の終わりが縮むので出ない）
-    return d.plans.filter((x) => !x.dismissed && toMin(x.start) <= m && m < toMin(x.end) &&
+    return d.plans.filter((x) => !x.dismissed && !x.stopped && toMin(x.start) <= m && m < toMin(x.end) &&
       (!x.started || !d.log.some((e) => e.planId === x.id && e.b == null)));
   }
   // これからの予約（まだ始めていないもの）
@@ -272,14 +272,17 @@
     if (r.entry.meetingId) {
       // 切り捨てる（いまより後ろにすると、そのあいだ「会議中」のままになるため）。次に始める作業の開始とも同じ時刻になる
       at = floorTs(state, now);
-      if (at <= r.entry.a) at = r.entry.a + logUnit(state);   // 止めるだけのときは最低1単位残す（作業と同じ）
+      if (at <= r.entry.a) at = Math.max(r.entry.a + MIN, now);   // 1単位に満たないときは、いまで止める（作業と同じ）
       const mt = endMeetingEarly(state, now, minOfDay(at));
       if (mt && !mt.skip) at = Math.min(at, atMin(r.date, toMin(mt.end)));
     }
     const e = at != null ? stop(state, now, at) : stop(state, now);
     if (e && e.planId) {
       const p = (state.days[r.date].plans || []).find((x) => x.id === e.planId);
-      if (p && e.b != null) { const m = minOfDay(e.b); if (m < toMin(p.end)) p.end = fromMin(Math.max(toMin(p.start) + 5, m)); }
+      if (p && e.b != null) {
+        const m = minOfDay(e.b); if (m < toMin(p.end)) p.end = fromMin(Math.max(toMin(p.start) + 5, Math.ceil(m)));
+        p.stopped = true;   // ■で止めた予約は終わったものとして、もうバーに出さない
+      }
     }
     return e;
   }
@@ -388,7 +391,7 @@
         if (p.name !== e.name || p.kind !== e.kind || typeOf(state, p.project) !== typeOf(state, e.project)) continue;   // 種類が空なのは既定の種類と同じ
         if ((p.meetingId || e.meetingId) && p.meetingId !== e.meetingId) continue;
         p.b = e.b == null ? null : Math.max(p.b, e.b);
-        if (!p.planId && e.planId) p.planId = e.planId;
+        if (e.planId) p.planId = e.planId;   // つながった記録は、あとの予約のもの（止めて取り直した予約で再開しても、その予約の計測中になる）
         if (e.override) p.override = true;
         log.splice(i, 1); i--; n++;
       }
