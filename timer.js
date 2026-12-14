@@ -964,8 +964,31 @@
   for (const id in SET) $(id).onchange = (e) => mut((s) => { const v = e.target.type === "number" ? +e.target.value : e.target.value; s.settings[SET[id]] = v; });
   for (const id in CHK) $(id).onchange = (e) => mut((s) => { s.settings[CHK[id]] = e.target.checked; });
 
+  // ---------- 開いたときの会議の判定 ----------
+  // 拡張を開いたとき・戻ってきたときにも、会議の開始を判定する（裏の処理と同じ）
+  // 始まって5分以内の会議は自動で始める。それより時間がたっている会議は、作業のバーの下で確かめる
+  const askedLate = new Set();
+  async function checkMeetings() {
+    if (viewDate) return;
+    const now = env.now();
+    const a = T.autoStop(S, now), b = T.autoMeeting(S, now);
+    if (a || b) { await env.save(S); render(); if (b) syncMsg("会議が始まりました：" + b.title); return; }
+    const run = T.findRunning(S);
+    const mt = T.currentMeeting(S, now);
+    if (!mt || mt.started || askedLate.has(mt.id) || (run && run.entry.meetingId === mt.id)) return;
+    askedLate.add(mt.id);
+    const date = realToday();
+    setAsk({ text: "会議が始まっています：" + mt.title + "（" + mt.start + "〜）", buttons: [
+      ["会議を始める（" + mt.start + "から）", () => mut((s) => T.startMeetingAt(s, date, mt.id)), true],
+      ["出ていない", () => mut((s) => { const m = T.day(s, date).meetings.find((x) => x.id === mt.id); if (m) m.skip = true; })],
+      ["あとで", null]] });
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkMeetings(); });
+  window.addEventListener("focus", () => checkMeetings());
+
   // ---------- 時計 ----------
   render();
+  checkMeetings();
   autoOutlook();
   setInterval(renderNow, 1000);
   setInterval(render, 30000);
