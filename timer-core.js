@@ -175,7 +175,9 @@
     const d = state.days[dateStr(now)];
     if (!d || !d.plans) return [];
     const m = minOfDay(now);
-    return d.plans.filter((x) => !x.started && !x.dismissed && toMin(x.start) <= m && m < toMin(x.end));
+    // 始めたことがあっても、会議などで止まって計測していなければ、予約の時間内はもう一度出す（■で止めたときは予約の終わりが縮むので出ない）
+    return d.plans.filter((x) => !x.dismissed && toMin(x.start) <= m && m < toMin(x.end) &&
+      (!x.started || !d.log.some((e) => e.planId === x.id && e.b == null)));
   }
   // これからの予約（まだ始めていないもの）
   function upcomingPlans(state, now) {
