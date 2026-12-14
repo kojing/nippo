@@ -411,8 +411,19 @@
       nodes.push(el("div", { class: "vt-line" + (m % 60 ? " half" : ""), style: "top:" + y(m) }, [m % 60 ? null : el("span", { text: T.fromMin(m) })]));
     }
     const run = T.findRunning(S);
+    // 重なっている会議は横に並べる：重なりのある会議の組を作り、列に割り振る（その組の会議は、ふつうの描き方をしない）
+    const vdate = viewDate || today();
+    const dayMs = (T.day(S, vdate).meetings || []).filter((m) => !m.skip && !m.allDay && !m.isBreak);
+    const ovIds = new Set(dayMs.filter((m) => T.overlapsOf(S, vdate, m).length).map((m) => m.id));
+    const isOvSeg = (x) => {
+      if (x.type !== "meeting") return false;
+      if (ovIds.has(x.ref)) return true;
+      const f2 = T.findEntry(S, x.ref);
+      return !!(f2 && f2.entry.meetingId && ovIds.has(f2.entry.meetingId));
+    };
     for (const x of segs) {
       if (x.type === "free" || x.b - x.a < 1) continue;
+      if (isOvSeg(x)) continue;
       const h = (x.b - x.a) * PX;
       const f = x.ref && x.type !== "gap" && x.type !== "lunch" ? T.findEntry(S, x.ref) : null;
       // 進行中：止めていない記録、または計測中の会議（会議の区間は会議のIDで記録とつながる）。表現は上の欄と同じ
@@ -423,7 +434,7 @@
         "data-label": (x.type === "gap" ? "未入力" : (x.name || "")) + "　" + T.fromMin(x.a) + "–" + T.fromMin(x.b) + "・" + T.dur(x.b - x.a),
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
       }, [
-        el("span", { class: "vt-name", "data-late": x.type === "plan" && isLatePlan(x) ? "1" : null, "data-ov": x.type === "meeting" && ovCount(x) ? "＋" + ovCount(x) : null, text: x.type === "gap" ? "" : (x.name || "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + T.placeLabel(mtOf(x).location) : "") }),
+        el("span", { class: "vt-name", "data-late": x.type === "plan" && isLatePlan(x) ? "1" : null, text: x.type === "gap" ? "" : (x.name || "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + T.placeLabel(mtOf(x).location) : "") }),
         el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) + (mtOf(x) && mtOf(x).location ? "・" + T.placeLabel(mtOf(x).location) : "") })
       ]);
       // 端が記録の開始・終了と一致するときだけ、つまんで動かせる
@@ -438,6 +449,31 @@
         if (p && Math.abs(T.toMin(p.end) - x.b) < 1) blk.append(planHandle("b", p, blk));
       }
       nodes.push(blk);
+    }
+    // 重なっている会議を列に分けて描く（左から開始の早い順。重なりがなくなったら左の列に戻る）
+    if (ovIds.size) {
+      const list = dayMs.filter((m) => ovIds.has(m.id)).sort((a, b) => T.toMin(a.start) - T.toMin(b.start) || T.toMin(b.end) - T.toMin(a.end));
+      const groups = [];
+      list.forEach((m) => { const g = groups.find((gg) => gg.some((o) => T.toMin(o.start) < T.toMin(m.end) && T.toMin(m.start) < T.toMin(o.end))); g ? g.push(m) : groups.push([m]); });
+      groups.forEach((g) => {
+        const colEnd = [];
+        const col = new Map();
+        g.forEach((m) => { let c = colEnd.findIndex((e) => e <= T.toMin(m.start)); if (c < 0) c = colEnd.length; colEnd[c] = T.toMin(m.end); col.set(m.id, c); });
+        const n = colEnd.length;
+        g.forEach((m) => {
+          const a = Math.max(top, T.toMin(m.start)), b = Math.min(bottom, T.toMin(m.end));
+          if (b - a < 1) return;
+          const h = (b - a) * PX, c = col.get(m.id);
+          const live = !!(run && run.entry.meetingId === m.id);
+          const blk = el("div", {
+            class: "vt-blk c-meeting ov" + (!past && a >= nowMin ? " future" : "") + (live ? " live" : "") + (h < 40 ? " thin" : "") + (h < 16 ? " tiny" : ""),
+            style: "top:" + y(a) + ";height:" + Math.max(2, h - 1) + "px;left:calc(44px + (100% - 44px) * " + c + " / " + n + ");right:auto;width:calc((100% - 44px) / " + n + " - 3px)",
+            "data-label": m.title + "　" + m.start + "–" + m.end,
+            onclick: () => { if (drag && drag.moved) return; openSheet({ kind: "meeting", id: m.id, view: true }); }
+          }, [el("span", { class: "vt-name", text: m.title }), h >= 40 ? el("span", { class: "vt-time", text: m.start + "–" + m.end + (m.location ? "・" + T.placeLabel(m.location) : "") }) : null].filter(Boolean));
+          nodes.push(blk);
+        });
+      });
     }
     if (!past && nowMin >= top && nowMin <= bottom) nodes.push(el("div", { class: "vt-now", style: "top:" + y(nowMin) }, [el("span", { class: "vt-now-t", id: "vtNowT", text: T.clock(env.now()) })]));   // 現在時刻を「いま」の線に出す
     vt.replaceChildren(...nodes);
