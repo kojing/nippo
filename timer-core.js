@@ -139,6 +139,8 @@
     // 会議以外は、終業時刻や予約の終わりでは止めない（■を押すまで続く）。会議が始まったときだけ切り替わる
     d.meetings.forEach((m) => {
       if (m.skip || m.ended || m.started || m.allDay || m.isBreak || toMin(m.start) == null) return;
+      if (r.entry.meetingId) return;   // 会議の途中で別の会議が始まっても、勝手には切り替えない（パネルで確かめる）
+      if (overlapsOf(state, r.date, m).some((o) => !o.ended && toMin(o.start) <= toMin(m.start))) return;   // 重なっている会議はどれに出るか確かめる
       const at = atMin(r.date, toMin(m.start));
       // 始まってから5分以内のときだけ切り替える（あとから読み込んだ会議や、パソコンが止まっていた間の会議で、さかのぼって止めない）
       if (at > r.entry.a && now - at <= LATE_START * MIN) cuts.push({ at, reason: "meeting", title: m.title });
@@ -232,12 +234,21 @@
     // 始まってから5分以内の会議だけ自動で始める（あとから読み込んだ会議は、自分で始める）
     const mt = d.meetings.find((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && !x.started && toMin(x.start) <= m && m < toMin(x.end) && m - toMin(x.start) <= LATE_START);
     if (!mt) return null;
-    mt.started = true;
     const run = findRunning(state);
-    if (run && run.entry.meetingId === mt.id) return null;
+    if (run && run.entry.meetingId === mt.id) { mt.started = true; return null; }
+    if (run && run.entry.meetingId) return null;   // 別の会議の計測中は切り替えない
+    if (overlapsOf(state, date, mt).some((o) => !o.ended && toMin(o.start) <= m && m < toMin(o.end))) return null;   // 重なっている会議は自動で選ばない
+    mt.started = true;
     const e = start(state, { id: null, name: mt.title, kind: "meeting", project: mt.project }, atMin(date, toMin(mt.start)), { exact: true });
     e.meetingId = mt.id;
     return mt;
+  }
+  // 時間が重なっている会議（出なかった・終日・昼休みは除く）
+  function overlapsOf(state, date, mt) {
+    const d = state.days[date];
+    if (!d || !mt) return [];
+    const a = toMin(mt.start), b = toMin(mt.end);
+    return d.meetings.filter((x) => x !== mt && !x.skip && !x.allDay && !x.isBreak && toMin(x.start) < b && a < toMin(x.end));
   }
   // 会議を自分で始める（開始から時間がたっていても、会議の開始時刻から記録する）
   function startMeetingAt(state, date, id) {
@@ -712,8 +723,9 @@
     const seenKeys = new Set();   // 同じ予定が2回読まれても1つにする
     const incoming = valid.filter((e) => {
       const k = key(e.title, e.start);
-      if (seenKeys.has(k)) return false;
-      seenKeys.add(k);
+      const k2 = meetingKey(e.title) + "|" + e.start + "|" + e.end;   // 表記の少し違う同じ予定（全角・回数など）も1つに
+      if (seenKeys.has(k) || seenKeys.has(k2)) return false;
+      seenKeys.add(k); seenKeys.add(k2);
       return (!incremental || toMin(e.start) >= fromMin) && !keptKeys.has(k);
     });
     const used = new Set();
@@ -801,7 +813,7 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, startMeetingAt, placeLabel, urlInPlace, meetingsSoon, meetingsStarting, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, overlapsOf, startMeetingAt, placeLabel, urlInPlace, meetingsSoon, meetingsStarting, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     parseConfluenceUrl, joinLabel, meetingOf, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, rememberType, mergeAdjacent, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,

@@ -383,6 +383,11 @@
     const d = T.day(S, today());
     return d.meetings.find((m) => m.id === x.ref) || (T.findEntry(S, x.ref) ? T.meetingOf(S, today(), T.findEntry(S, x.ref).entry) : null);
   }
+  // 会議のブロックに重なっている会議の数（今日・先の日）
+  function ovCount(x) {
+    const mt = mtOf(x);
+    return mt ? T.overlapsOf(S, viewDate || today(), mt).length : 0;
+  }
   // 開始時刻を過ぎてもまだ始めていない予約（今日だけ）
   function isLatePlan(x) {
     if (viewDate) return false;
@@ -418,7 +423,7 @@
         "data-label": (x.type === "gap" ? "未入力" : (x.name || "")) + "　" + T.fromMin(x.a) + "–" + T.fromMin(x.b) + "・" + T.dur(x.b - x.a),
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
       }, [
-        el("span", { class: "vt-name", "data-late": x.type === "plan" && isLatePlan(x) ? "1" : null, text: x.type === "gap" ? "" : (x.name || "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + T.placeLabel(mtOf(x).location) : "") }),
+        el("span", { class: "vt-name", "data-late": x.type === "plan" && isLatePlan(x) ? "1" : null, "data-ov": x.type === "meeting" && ovCount(x) ? "＋" + ovCount(x) : null, text: x.type === "gap" ? "" : (x.name || "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + T.placeLabel(mtOf(x).location) : "") }),
         el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) + (mtOf(x) && mtOf(x).location ? "・" + T.placeLabel(mtOf(x).location) : "") })
       ]);
       // 端が記録の開始・終了と一致するときだけ、つまんで動かせる
@@ -677,7 +682,8 @@
         remove: { label: "出なかった", run: (s) => { T.day(s, date).meetings.find((x) => x.id === m.id).skip = true; } },
         stop: inProgress ? (s) => { const r = T.findRunning(s); if (r && r.entry.meetingId === m.id) T.stopMeeting(s, env.now()); else T.endMeetingEarly(s, env.now()); } : null,
         note: "同じ会議（定例の別の回も）は、次から同じ業務の種類になります",
-        place: T.placeLabel(m.location), join: m.joinUrl || T.urlInPlace(m.location)
+        place: T.placeLabel(m.location), join: m.joinUrl || T.urlInPlace(m.location),
+        overlaps: T.overlapsOf(S, date, m), date, mid: m.id
       };
     }
     if (c.kind === "gap") {
@@ -712,6 +718,10 @@
         el("span", { class: "muted", text: md.place ? "場所：" + md.place : "" }),
         md.join ? el("button", { type: "button", class: "join-btn", text: T.joinLabel(md.join) + "に入る", onclick: () => env.openUrl(md.join) }) : null
       ]) : null,
+      // 重なっている会議：どちらに出るかをここで選べる（選ばなかったほうは「出なかった」）
+      md.overlaps && md.overlaps.length ? el("div", { class: "overlaps" }, [el("span", { class: "muted", text: "重なっている会議" })].concat(md.overlaps.map((o) => el("div", { class: "ov-row" }, [
+        el("span", { text: o.start + "–" + o.end + "　" + o.title }),
+        el("button", { type: "button", class: "ov-go", text: "こちらに出る", onclick: () => { mut((s) => { const ms = T.day(s, md.date).meetings; const me = ms.find((x) => x.id === md.mid); const it = ms.find((x) => x.id === o.id); if (me) me.skip = true; if (it) it.skip = false; }); closeSheet(); } })])))) : null,
       md.stop || md.startNow ? el("div", { class: "row-end" }, [el("span"), el("div", { class: "row-actions" }, [
         md.stop ? el("button", { type: "button", class: "stop-btn", text: "■ 停止", onclick: () => { mut((s) => md.stop(s)); closeSheet(); } }) : null,
         md.startNow ? el("button", { type: "button", class: "primary", text: "▶ いま開始", onclick: () => { closeSheet(); md.startNow(); } }) : null
@@ -974,10 +984,29 @@
     const a = T.autoStop(S, now), b = T.autoMeeting(S, now);
     if (a || b) { await env.save(S); render(); if (b) syncMsg("会議が始まりました：" + b.title); return; }
     const run = T.findRunning(S);
-    const mt = T.currentMeeting(S, now);
-    if (!mt || mt.started || askedLate.has(mt.id) || (run && run.entry.meetingId === mt.id)) return;
+    const date = realToday(), m = T.minOfDay(now);
+    // いま進行中で、まだ始めていない会議（出なかった・途中で終えたものは除く）
+    const active = T.day(S, date).meetings.filter((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && T.toMin(x.start) <= m && m < T.toMin(x.end));
+    const waiting = active.filter((x) => !x.started && !(run && run.entry.meetingId === x.id) && !askedLate.has(x.id));
+    if (!waiting.length) return;
+    const runMt = run && run.entry.meetingId ? active.find((x) => x.id === run.entry.meetingId) : null;
+    if (waiting.length > 1 || runMt) {
+      // 会議が重なっている：どれに出るかを確かめる（選んだもの以外は「出なかった」）
+      waiting.forEach((x) => askedLate.add(x.id));
+      const pick = (id) => mut((s) => {
+        const ms = T.day(s, date).meetings;
+        waiting.forEach((x) => { if (x.id !== id) { const q = ms.find((y) => y.id === x.id); if (q) q.skip = true; } });
+        const r2 = T.findRunning(s);
+        if (r2 && r2.entry.meetingId) { T.endMeetingEarly(s, env.now()); T.stopMeeting(s, env.now()); const q = ms.find((y) => y.id === id); q.started = true; const e = T.start(s, { id: null, name: q.title, kind: "meeting", project: q.project }, env.now()); e.meetingId = q.id; }
+        else T.startMeetingAt(s, date, id);
+      });
+      setAsk({ text: "会議が重なっています：" + (runMt ? [runMt].concat(waiting) : waiting).map((x) => x.title + "（" + x.start + "〜）").join("／"), buttons: [
+        ...waiting.map((x) => [x.title + " に" + (runMt ? "切り替える" : "出る"), () => pick(x.id), true]),
+        [runMt ? "このまま" : "どれにも出ない", () => mut((s) => { if (!runMt) waiting.forEach((x) => { const q = T.day(s, date).meetings.find((y) => y.id === x.id); if (q) q.skip = true; }); })]] });
+      return;
+    }
+    const mt = waiting[0];
     askedLate.add(mt.id);
-    const date = realToday();
     setAsk({ text: "会議が始まっています：" + mt.title + "（" + mt.start + "〜）", buttons: [
       ["会議を始める（" + mt.start + "から）", () => mut((s) => T.startMeetingAt(s, date, mt.id)), true],
       ["出ていない", () => mut((s) => { const m = T.day(s, date).meetings.find((x) => x.id === mt.id); if (m) m.skip = true; })],
@@ -991,6 +1020,7 @@
   checkMeetings();
   autoOutlook();
   setInterval(renderNow, 1000);
+  setInterval(checkMeetings, 5000);   // 開いている間も、会議の開始・重なりを確かめる
   setInterval(render, 30000);
   let resizeT = 0;
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(render, 150); });
