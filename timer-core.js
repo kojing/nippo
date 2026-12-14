@@ -576,8 +576,8 @@
       const list = sec(k);
       if (!list.length) return;
       if (lines.length) lines.push("");
-      lines.push("■" + label + "（" + total(list) + "h）");
-      list.forEach((x) => lines.push("　●" + x.name));
+      lines.push("■ " + label + "（" + total(list) + "h）");   // ■・●のあとは半角スペース
+      list.forEach((x) => lines.push("　● " + x.name));
     });
     return { text: lines.join("\n"), count: its.length, minutes: its.reduce((a, x) => a + x.minutes, 0) };
   }
