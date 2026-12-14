@@ -130,6 +130,7 @@
     return e;
   }
   // 自動で止める：終業時刻、または登録済みの会議（出なかった印のないもの）が始まったら、その時刻で今の作業を終える
+  const LATE_START = 5;   // 会議を自動で始める・切り替えるのは、開始から何分以内か
   function autoStop(state, now) {
     const r = findRunning(state);
     if (!r) return null;
@@ -137,9 +138,10 @@
     const cuts = [];
     // 会議以外は、終業時刻や予約の終わりでは止めない（■を押すまで続く）。会議が始まったときだけ切り替わる
     d.meetings.forEach((m) => {
-      if (m.skip || m.ended || m.allDay || m.isBreak || toMin(m.start) == null) return;
+      if (m.skip || m.ended || m.started || m.allDay || m.isBreak || toMin(m.start) == null) return;
       const at = atMin(r.date, toMin(m.start));
-      if (at > r.entry.a) cuts.push({ at, reason: "meeting", title: m.title });
+      // 始まってから5分以内のときだけ切り替える（あとから読み込んだ会議や、パソコンが止まっていた間の会議で、さかのぼって止めない）
+      if (at > r.entry.a && now - at <= LATE_START * MIN) cuts.push({ at, reason: "meeting", title: m.title });
     });
     const own = r.entry.meetingId && d.meetings.find((x) => x.id === r.entry.meetingId);
     if (own) { const at = atMin(r.date, toMin(own.end)); if (at > r.entry.a) cuts.push({ at, reason: "meetingEnd", title: own.title }); }
@@ -227,7 +229,8 @@
     const d = state.days[date];
     if (!d) return null;
     const m = minOfDay(now);
-    const mt = d.meetings.find((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && !x.started && toMin(x.start) <= m && m < toMin(x.end));
+    // 始まってから5分以内の会議だけ自動で始める（あとから読み込んだ会議は、自分で始める）
+    const mt = d.meetings.find((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && !x.started && toMin(x.start) <= m && m < toMin(x.end) && m - toMin(x.start) <= LATE_START);
     if (!mt) return null;
     mt.started = true;
     const run = findRunning(state);
@@ -667,7 +670,7 @@
     const rest = applyDayEvents(state, date, evs);   // お昼・休みは勤務時間に反映
     const meets = rest.filter((e) => !workCats.includes(e.category));
     // 「制作・作業」の分類の予定は候補に足さない（候補が溜まるため）
-    const r = mergeMeetings(state, date, meets, from);
+    const r = mergeMeetings(state, date, meets, from, { keepMissing: evs.source !== "own" });
     const d = day(state, date);
     d.fetchSource = evs.source || "";   // own：自分の予定表／screen：画面の表示から
     const via = evs.source === "screen" ? "（画面から：他の人の予定が混ざることがあります）" : "";
@@ -678,7 +681,7 @@
       : (parts.length ? fromMin(from) + " 以降：" + parts.join("・") : "変更はありません") + placeNote + via;
     return Object.assign(r, { text, changedAny: !r.incremental || parts.length > 0 });
   }
-  function mergeMeetings(state, date, events, fromMin) {
+  function mergeMeetings(state, date, events, fromMin, opts) {
     const d = day(state, date);
     const key = (title, start) => title + "|" + start;
     const valid = events.filter((e) => !e.canceled && !e.allDay && e.start && e.end);
@@ -717,8 +720,12 @@
       // 始まった・途中で終えた印は引き継ぐ（消えると、同期のたびに会議がもう一度始まってしまう）
       return Object.assign(m, { id: prev.id, skip: prev.skip, started: prev.started, ended: prev.ended, soonNotified: prev.soonNotified, nowNotified: prev.nowNotified, project: m.project, start: editedS || prev.ended ? prev.start : e.start, end: editedE || prev.ended ? prev.end : e.end });
     });
-    const removed = oldFuture.filter((m) => !used.has(m)).length;
-    d.meetings = kept.concat(next).sort((a, b) => toMin(a.start) - toMin(b.start));
+    // 読めた予定が確かなとき（自分の予定表から読めたとき）だけ、なくなった会議を消す。
+    // 画面から読んだときや、1件も読めなかったときは消さない（読み損ないで会議が消えて、自動で始まらなくなるのを防ぐ）
+    const missing = oldFuture.filter((m) => !used.has(m));
+    const keepMissing = (opts && opts.keepMissing) || (!valid.length && missing.length > 0);
+    const removed = keepMissing ? 0 : missing.length;
+    d.meetings = kept.concat(next, keepMissing ? missing : []).sort((a, b) => toMin(a.start) - toMin(b.start));
     d.fetchedAt = Date.now();
     return { added, changed, removed, incremental: !!incremental };
   }
