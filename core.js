@@ -150,6 +150,12 @@
       if (/declined/i.test(String(resp || ""))) return;               // 辞退した予定は入れない
       const a = toMs(g(v, "start", "Start")), b = toMs(g(v, "end", "End"));
       if (!allDay && (!(a < dayEnd) || !(b > dayStart))) return;
+      // 終日の予定は時刻ではなく日付で見る（終日は時差なしの 0:00〜翌0:00 で返るため、UTCとして読むと次の日にもかかってしまう）
+      if (allDay) {
+        const ds = (t) => String(g(t, "dateTime", "DateTime") || "").slice(0, 10);
+        const sd = ds(g(v, "start", "Start")), ed = ds(g(v, "end", "End"));
+        if (sd && ed && !(sd <= date && date < ed)) return;
+      }
       const s = Math.max(a, dayStart), e = Math.min(b, dayEnd);
       const org = g(g(g(v, "organizer", "Organizer"), "emailAddress", "EmailAddress"), "name", "Name") || "";
       const loc = g(g(v, "location", "Location"), "displayName", "DisplayName") || "";

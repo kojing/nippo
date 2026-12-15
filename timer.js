@@ -65,6 +65,12 @@
     $("hsLunch").checked = !!d.lunch;
     $("hsLunchS").value = d.lunch ? d.lunch.start : st.lunchStart;
     $("hsLunchE").value = d.lunch ? d.lunch.end : st.lunchEnd;
+    const cur = d.leave ? d.leave.kind : "";
+    $("hsLeave").replaceChildren(...[["", "勤務"], ["am", "午前休"], ["pm", "午後休"], ["full", "お休み"]].map(([k, n]) =>
+      el("button", { type: "button", class: "kd" + (cur === k ? " on" : ""), text: n, "aria-pressed": String(cur === k),
+        onclick: () => mut((s) => T.setLeave(s, today(), k)) })));
+    const full = cur === "full";
+    $("hsStart").disabled = full; $("hsEnd").disabled = full;
   }
   // 勤務時間を手で変えたら、その日はOutlookの休みで上書きしない
   function setDay(patch) { mut((s) => Object.assign(T.day(s, today()), patch, { manual: true })); }

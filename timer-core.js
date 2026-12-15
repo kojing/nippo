@@ -365,6 +365,19 @@
     return rest;
   }
   const LEAVE_LABEL = { full: "お休み", am: "午前休", pm: "午後休" };
+  // 勤務時間の欄から休みを切り替える（kind: "" | "am" | "pm" | "full"）。手で決めた日はOutlookで上書きしない
+  function setLeave(state, date, kind) {
+    const d = day(state, date), st = state.settings;
+    if (d.baseStart == null) { d.baseStart = d.leave ? st.start : d.start; d.baseEnd = d.leave ? st.end : d.end; }
+    d.start = d.baseStart; d.end = d.baseEnd;
+    const ls = d.lunch ? d.lunch.start : (st.lunchStart || "12:00"), le = d.lunch ? d.lunch.end : (st.lunchEnd || "13:00");
+    if (kind === "full") d.end = d.start;
+    else if (kind === "am") d.start = le;
+    else if (kind === "pm") d.end = ls;
+    d.leave = kind ? { kind, title: LEAVE_LABEL[kind] } : null;
+    d.manual = true;
+    return d;
+  }
 
   // 終業時刻を過ぎているか（今日の作業を始めてよいか）
   function afterEnd(state, now) {
@@ -826,7 +839,7 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, overlapsOf, startMeetingAt, placeLabel, urlInPlace, meetingsSoon, meetingsStarting, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, overlapsOf, startMeetingAt, placeLabel, urlInPlace, meetingsSoon, meetingsStarting, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, setLeave, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     parseConfluenceUrl, joinLabel, meetingOf, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, rememberType, mergeAdjacent, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,

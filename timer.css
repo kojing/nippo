@@ -491,3 +491,7 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .overlaps { display: grid; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
 .ov-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
 .ov-row .ov-go { border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 8px; padding: 4px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+
+/* 勤務時間の欄：休みの切り替え（区分の選択と同じ見た目・グレー） */
+.leave-kinds { flex: 1; --k: var(--muted); }
+.hours-row input[type=time]:disabled { opacity: .4; }
