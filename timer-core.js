@@ -208,6 +208,14 @@
     const e = start(state, { id: t ? t.id : null, name: p.name, kind: p.kind, project: p.project }, now);
     e.planId = p.id;
     if (from != null && from < e.a) e.a = from;
+    // 予約の時刻より前に始めたら、予約をいまからに前倒しする（長さはそのまま）。
+    // 元の時刻のままだと、止めたときに予約が別の時間帯で縮んで見える
+    const began = from != null ? from : floorTs(state, now);   // つながった前の記録の開始ではなく、この予約を始めた時刻
+    if (began < ps) {
+      const len = toMin(p.end) - toMin(p.start), a = Math.floor(minOfDay(began));
+      p.start = fromMin(a); p.end = fromMin(a + len);
+      d.plans.sort((x, y) => toMin(x.start) - toMin(y.start));
+    }
     return p;
   }
   // 会議が早く終わったとき：いまの会議の終わりを「いま」（丸め）にする
