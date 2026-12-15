@@ -438,7 +438,7 @@
         class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.future ? " future" : "") + (live ? " live" : "") + (h < 40 ? " thin" : "") + (h < 16 ? " tiny" : ""),
         style: "top:" + y(x.a) + ";height:" + Math.max(2, h - 1).toFixed(1) + "px",
         "data-label": (x.type === "gap" ? "未入力" : (x.name || "")) + "　" + T.fromMin(x.a) + "–" + T.fromMin(x.b) + "・" + T.dur(x.b - x.a),
-        onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
+        onclick: (ev) => { if (ev.currentTarget.dataset.dragged) return; if (!drag || !drag.moved) openSegSheet(x); }
       }, [
         el("span", { class: "vt-name", "data-late": x.type === "plan" && isLatePlan(x) ? "1" : null, text: x.type === "gap" ? "" : (x.name || "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + T.placeLabel(mtOf(x).location) : "") }),
         el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) + (mtOf(x) && mtOf(x).location ? "・" + T.placeLabel(mtOf(x).location) : "") })
@@ -449,6 +449,10 @@
         if (Math.abs(ea - x.a) < 1) { blk.dataset.ea = f.entry.id; blk.append(handle("a", f, x, blk, sm)); }
         if (!live && f.entry.b != null && Math.abs(T.minOfDay(f.entry.b) - x.b) < 1) { blk.dataset.eb = f.entry.id; blk.append(handle("b", f, x, blk, sm)); }
       }
+      if (x.type === "gap") blk.onpointerdown = (ev) => gapDrag(ev, x, blk);
+      // カーソルを乗せている記録・予約は、Delete / Backspace で消せる
+      const del = f ? { kind: "entry", id: f.entry.id } : x.type === "plan" && x.ref ? { kind: "plan", id: x.ref } : null;
+      if (del) { blk.onpointerenter = () => { hoverDel = del; }; blk.onpointerleave = () => { if (hoverDel === del) hoverDel = null; }; }
       if (x.type === "plan") {
         const p = (T.day(S, today()).plans || []).find((q) => q.id === x.ref);
         if (p && (Math.abs(T.toMin(p.start) - x.a) < 1 || isLatePlan(x))) blk.append(planHandle("a", p, blk, x.a));   // 時間を過ぎた予約も上の端をつまめる
@@ -483,6 +487,46 @@
     }
     if (!past && nowMin >= top && nowMin <= bottom) nodes.push(el("div", { class: "vt-now", style: "top:" + y(nowMin) }, [el("span", { class: "vt-now-t", id: "vtNowT", text: T.clock(env.now()) })]));   // 現在時刻を「いま」の線に出す
     vt.replaceChildren(...nodes);
+    // 未入力の枠の中をドラッグして、埋める時間を選ぶ（タップだけなら枠ぜんぶ）→ 編集画面で中身を入れる
+    function gapDrag(ev, x, blk) {
+      if (ev.button > 0) return;
+      ev.preventDefault();   // 文字が選ばれないように
+      const y0 = ev.clientY, vtTop = vt.getBoundingClientRect().top;
+      const minAt = (yy) => top + (yy - vtTop) / PX;
+      const lo = x.a, hi = x.b, sn = snap();
+      const clamp = (m) => Math.max(lo, Math.min(hi, m));
+      const s0 = clamp(Math.floor(minAt(y0) / sn) * sn);
+      let a = s0, b = clamp(s0 + sn), moved = false, ghost = null;
+      const draw = () => {
+        if (!ghost) { ghost = el("div", { class: "vt-blk c-plan k-work vt-ghost" }, [el("span", { class: "vt-name" })]); vt.append(ghost); }
+        ghost.style.top = ((a - top) * PX) + "px";
+        ghost.style.height = Math.max(2, (b - a) * PX - 1) + "px";
+        ghost.firstChild.textContent = T.fromMin(a) + "–" + T.fromMin(b) + "・" + T.dur(b - a);
+      };
+      try { blk.setPointerCapture(ev.pointerId); } catch (e) {}
+      const move = (mv) => {
+        if (!moved && Math.abs(mv.clientY - y0) <= 4) return;
+        moved = true;
+        mv.preventDefault();
+        const m = clamp(Math.round(minAt(mv.clientY) / sn) * sn);
+        a = Math.min(s0, m); b = Math.max(m, s0 === m ? clamp(s0 + sn) : s0);
+        if (b - a < 1) b = clamp(a + sn);
+        draw();
+      };
+      const up = () => {
+        blk.removeEventListener("pointermove", move);
+        blk.removeEventListener("pointerup", up);
+        blk.removeEventListener("pointercancel", up);
+        if (ghost) ghost.remove();
+        if (!moved) return;   // タップは onclick で枠ぜんぶを開く
+        blk.dataset.dragged = "1";
+        setTimeout(() => { delete blk.dataset.dragged; }, 0);
+        if (b - a >= 1) openSheet({ kind: "gap", a, b });
+      };
+      blk.addEventListener("pointermove", move);
+      blk.addEventListener("pointerup", up);
+      blk.addEventListener("pointercancel", up);
+    }
     // 空いている「これから」の時間をタップすると予約できる
     // 「これから」の空いている所をドラッグして枠を作る（タップだけなら1時間）→ 詳細を設定する
     vt.onclick = null;
@@ -634,6 +678,31 @@
   function openSheet(ctx) { sheetCtx = ctx; refreshSheet(); $("sheet").hidden = false; $("sheetBack").hidden = false; }
   function closeSheet() { sheetCtx = null; $("sheet").hidden = true; $("sheetBack").hidden = true; }
   $("sheetBack").onclick = closeSheet;
+  // Delete / Backspace で消す：開いている記録・予約、なければカーソルを乗せている記録・予約。消したあと少しのあいだ「元に戻す」を出す
+  let hoverDel = null, undoTimer = 0;
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Delete" && e.key !== "Backspace") return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    const c = sheetCtx ? (sheetCtx.kind === "entry" || sheetCtx.kind === "plan") && sheetCtx.id ? sheetCtx : null : hoverDel;
+    if (!c) return;
+    const md = blockModel(c, today());
+    if (!md || !md.remove || md.remove.label !== "削除") return;
+    e.preventDefault();
+    const snap = JSON.stringify(S), label = md.draft && md.draft.name ? md.draft.name : (c.kind === "plan" ? "予約" : "記録");
+    hoverDel = null;
+    mut((s) => md.remove.run(s, Object.assign({}, md.draft)));
+    if (sheetCtx) closeSheet();
+    showUndo(label + " を消しました", () => mut((s) => { Object.keys(s).forEach((k) => delete s[k]); Object.assign(s, JSON.parse(snap)); }));
+  });
+  function showUndo(text, undo) {
+    let box = $("undoToast");
+    if (!box) { box = el("div", { id: "undoToast", class: "undo-toast", role: "status" }); document.body.append(box); }
+    clearTimeout(undoTimer);
+    box.replaceChildren(el("span", { text }), el("button", { type: "button", text: "元に戻す", onclick: () => { clearTimeout(undoTimer); box.hidden = true; undo(); } }));
+    box.hidden = false;
+    undoTimer = setTimeout(() => { box.hidden = true; }, 6000);
+  }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && sheetCtx) closeSheet(); });
 
   // 未入力はすぐ編集画面。記録・予約・会議は、まず中身のプレビュー（右上の「編集」で編集画面へ）

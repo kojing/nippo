@@ -237,7 +237,7 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .timeline .seg.c-plan { background: color-mix(in srgb, var(--k) 35%, transparent); }
 .vt { cursor: copy; }
 .vt-blk { cursor: pointer; }
-.vt-ghost { pointer-events: none; z-index: 5; }
+.vt-ghost { pointer-events: none; z-index: 30; }
 .vt-ghost .vt-name { font-weight: 600; }
 
 /* 右上のアイコン：線画でそろえる */
@@ -495,3 +495,7 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 /* 勤務時間の欄：休みの切り替え（区分の選択と同じ見た目・グレー） */
 .leave-kinds { flex: 1; --k: var(--muted); }
 .hours-row input[type=time]:disabled { opacity: .4; }
+.vt-ghost.c-plan { background: color-mix(in srgb, var(--k) 22%, var(--bg)); border-style: solid; }
+.undo-toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 8px; background: var(--fg); color: var(--bg); font-size: 12px; box-shadow: 0 4px 12px rgba(0,0,0,.2); white-space: nowrap; }
+.undo-toast[hidden] { display: none; }
+.undo-toast button { border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; padding: 0; }
