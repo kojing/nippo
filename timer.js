@@ -808,12 +808,13 @@
     // 入力のたびに候補を絞り直す（日本語の変換中は待つ）
     const onName = () => {
       cur.name = nm.value;
+      const ss = nm.selectionStart, se = nm.selectionEnd, dir = nm.selectionDirection;   // キャレットの位置を覚えておく
       const t = S.tasks.find((x) => x.name === nm.value.trim());
       if (t && c.kind !== "meeting") { cur.kind = t.kind; cur.project = T.typeOf(S, t.project); }
       else if (!t) { const k = T.typeByKeyword(S, nm.value); if (k) cur.project = k; }   // DRE・NRE などが入っていれば種類を合わせる
       refreshSheet();
       const n = $("sheet").querySelector(".name-input");
-      if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+      if (n) { n.focus(); const L = n.value.length; n.setSelectionRange(Math.min(ss ?? L, L), Math.min(se ?? L, L), dir || "none"); }   // 末尾に飛ばさず、元の位置に戻す
     };
     nm.oninput = (ev) => { if (!ev.isComposing) onName(); };
     nm.addEventListener("compositionend", onName);
