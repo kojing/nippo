@@ -222,42 +222,6 @@
   $("dToday").onclick = () => goDay(0);
 
   // ---------- 画面全体 ----------
-  // 空き時間のかたまり：会議・昼休みで区切った、これからの時間。重い作業をどこに入れるか決めるため
-  // 長い順ではなく時刻順。いちばん長いものに印。15分未満は「すきま」として1行にまとめる。押すと予約のない所に予約を作る
-  function renderFree(date, now) {
-    const box = $("free");
-    const blocks = isPast() ? [] : T.freeBlocks(S, date, now);
-    const big = blocks.filter((k) => !k.small), small = blocks.filter((k) => k.small);
-    box.hidden = !blocks.length;
-    if (!blocks.length) { box.replaceChildren(); return; }
-    const maxLen = Math.max(1, ...big.map((k) => k.len));
-    // 印は「予約の入っていない所」がいちばん長いかたまりに（重い作業を入れる候補）
-    const openLen = (k) => (k.open ? k.open.b - k.open.a : 0);
-    const longest = big.filter((k) => openLen(k) >= 15).reduce((m, k) => (!m || openLen(k) > openLen(m) ? k : m), null);
-    const total = blocks.reduce((n, k) => n + k.len, 0), planned = blocks.reduce((n, k) => n + k.planned, 0);
-    const row = (k) => {
-      const open = k.len - k.planned;
-      const b = el("button", { type: "button", class: "fb" + (k === longest && big.length > 1 ? " top" : "") + (open <= 0 ? " full" : ""),
-        title: k.open ? "空いている所に予約を作る" : "予約で埋まっています",
-        onclick: () => k.open && openSheet({ kind: "plan", id: null, start: T.fromMin(k.open.a), end: T.fromMin(k.open.b) }) }, [
-        el("span", { class: "fb-t", text: T.fromMin(k.a) + "–" + T.fromMin(k.b) }),
-        // 棒の長さ＝かたまりの長さ（いちばん長いものを100%）、濃い所＝予約で埋まっている分
-        el("span", { class: "fb-bar" }, [el("span", { class: "fb-len-bar", style: "width:" + Math.max(4, Math.round(k.len / maxLen * 100)) + "%" }, [
-          el("i", { style: "width:" + Math.round(k.planned / k.len * 100) + "%" })])]),
-        el("span", { class: "fb-len", text: T.dur(k.len) }),
-        el("span", { class: "fb-sub", text: (k === longest && big.length > 1 ? "いちばん長い" : "") +
-          (k.planned ? (k === longest && big.length > 1 ? "・" : "") + "予約 " + T.dur(k.planned) + (k.plans.length ? "（" + k.plans.join("、") + "）" : "") : "") })
-      ]);
-      if (!k.open) b.disabled = true;
-      return b;
-    };
-    box.replaceChildren(
-      el("div", { class: "fb-head" }, [el("b", { text: "空き時間" }),
-        el("span", { text: "合計 " + T.dur(total) + (planned ? "・未定 " + T.dur(total - planned) : "") })]),
-      ...big.map(row),
-      ...(small.length ? [el("div", { class: "fb-small", text: "すきま " + small.length + "つ・" + T.dur(small.reduce((n, k) => n + k.len, 0)) + "（" + small.map((k) => T.fromMin(k.a)).join("、") + "）" })] : [])
-    );
-  }
   function render() {
     const now = env.now();
     if (env.demo) { const a = T.autoStop(S, now), b = T.autoMeeting(S, now); if (a || b) env.save(S); }   // 拡張ではバックグラウンドが行う
@@ -272,7 +236,6 @@
     if (!$("hoursCard").hidden) renderHours(d);
 
     const sm = T.summary(S, date, now);
-    renderFree(date, now);
     if (d.leave && d.leave.kind === "full" && !sm.worked) {
       $("heroLabel").textContent = d.leave.title;
       setFlap("お休み");
