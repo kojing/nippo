@@ -139,10 +139,11 @@
       .map((t) => ({ t, spent: spent.get(t.name) || 0, on: !!(run && run.entry.name === t.name && T.kindOf(run.entry.kind) === t.kind) }));
     if (q && !S.tasks.some((t) => t.name.toLowerCase() === q && (!pickKind || t.kind === pickKind))) opts.unshift({ create: pick.value.trim(), kind: pickKind });
     else if (!q && pickKind) opts.unshift({ create: T.KIND_LABEL[pickKind], kind: pickKind, bare: true });
-    // 今日の予約（まだ始めていないもの）をいちばん上に。早めに始められる
-    if (!viewDate) T.upcomingPlans(S, env.now()).filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!pickKind || p.kind === pickKind)).reverse()
-      .forEach((p) => opts.unshift({ plan: p }));
-    return opts;
+    // 今日の予約（まだ始めていないもの）。何も入れていないときはいちばん上に（早めに始められる）。
+    // 名前を入れたときは作業の候補の後ろに回す：Enterで入れた名前の作業を始めたつもりが、同じ名前の先の予約を始めて
+    // （予約がいまに移り、止めると縮む）しまわないように
+    const plans = viewDate ? [] : T.upcomingPlans(S, env.now()).filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!pickKind || p.kind === pickKind)).map((p) => ({ plan: p }));
+    return q ? opts.concat(plans) : plans.concat(opts);
   }
   function openList() {
     const opts = options();
@@ -448,6 +449,8 @@
         const ea = T.minOfDay(f.entry.a);
         if (Math.abs(ea - x.a) < 1) { blk.dataset.ea = f.entry.id; blk.append(handle("a", f, x, blk, sm)); }
         if (!live && f.entry.b != null && Math.abs(T.minOfDay(f.entry.b) - x.b) < 1) { blk.dataset.eb = f.entry.id; blk.append(handle("b", f, x, blk, sm)); }
+        // 計測中の記録も下の端（いま）をつまめる。上へ動かすとその時刻で止める
+        else if (live && !isPast() && Math.abs(x.b - sm.r.nowMin) < 1) { blk.dataset.eb = f.entry.id; blk.append(handle("b", f, x, blk, sm)); }
       }
       // カーソルを乗せている記録・予約は、Delete / Backspace で消せる
       const del = f ? { kind: "entry", id: f.entry.id } : x.type === "plan" && x.ref ? { kind: "plan", id: x.ref } : null;
@@ -581,17 +584,24 @@
     hd.addEventListener("pointerdown", (ev) => {
       ev.preventDefault(); ev.stopPropagation();
       hd.setPointerCapture(ev.pointerId);
-      const e = f.entry, date = f.date;
-      const startMin = edge === "a" ? T.minOfDay(e.a) : T.minOfDay(e.b);
+      const e = f.entry, date = f.date, liveEnd = edge === "b" && e.b == null;
+      const startMin = edge === "a" ? T.minOfDay(e.a) : liveEnd ? sm.r.nowMin : T.minOfDay(e.b);
       // くっついている前後の記録も一緒に動かす
       const log = S.days[date].log;
-      const neighbor = log.find((o) => o !== e && (edge === "a" ? o.b != null && Math.abs(o.b - e.a) < T.MIN / 2 : Math.abs(o.a - e.b) < T.MIN / 2));
+      const neighbor = liveEnd ? null : log.find((o) => o !== e && (edge === "a" ? o.b != null && Math.abs(o.b - e.a) < T.MIN / 2 : Math.abs(o.a - e.b) < T.MIN / 2));
       const other = edge === "a" ? T.minOfDay(e.b == null ? env.now() : e.b) : T.minOfDay(e.a);
       let minM = edge === "a" ? 0 : other + snap(), maxM = edge === "a" ? other - snap() : Math.min(24 * 60, sm.r.nowMin);
       if (neighbor) {
         if (edge === "a") minM = Math.max(minM, T.minOfDay(neighbor.a) + snap());
         else maxM = Math.min(maxM, neighbor.b == null ? sm.r.nowMin - snap() : T.minOfDay(neighbor.b) - snap());
       }
+      // 離れている前後の記録は飛び越えない（重ならないように、その手前で止める）
+      log.forEach((o) => {
+        if (o === e || o === neighbor) return;
+        if (edge === "a" && o.b != null && o.b <= e.a + T.MIN / 2) minM = Math.max(minM, T.minOfDay(o.b));
+        if (edge === "b" && o.a >= e.a + T.MIN / 2 && (e.b == null || o.a >= e.b - T.MIN / 2)) maxM = Math.min(maxM, T.minOfDay(o.a));
+      });
+      if (liveEnd) maxM = Math.min(maxM, Math.floor(sm.r.nowMin));   // いまより後ろには伸ばせない（上へ動かすと止める）
       drag = { moved: false, y0: ev.clientY, m: startMin };
       tip.hidden = false; tip.textContent = T.fromMin(startMin);
       blk.classList.add("dragging");
@@ -621,6 +631,7 @@
         setTimeout(() => { drag = null; render(); }, 0);
         if (!moved || Math.abs(m - startMin) < 1) return;
         const at = T.atMin(date, m);
+        if (liveEnd) { if (at < env.now() - T.MIN / 2) mut((s) => T.stopMeeting(s, env.now(), at)); return; }
         mut((s) => {
           T.updateEntry(s, e.id, edge === "a" ? { a: at } : { b: at });
           if (neighbor) T.updateEntry(s, neighbor.id, edge === "a" ? { b: at } : { a: at });

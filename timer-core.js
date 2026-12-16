@@ -272,12 +272,16 @@
   }
   // 会議の計測を止めたとき：会議は「いま」で終わったことにする
   // 今の記録を止める。会議なら会議はいまで終わり、予約なら予約の残りは空き時間になる
-  function stopMeeting(state, now) {
+  // endAt を渡すと、その時刻で止める（タイムラインで計測中の記録の下の端を上へドラッグしたとき）
+  function stopMeeting(state, now, endAt) {
     const r = findRunning(state);
     if (!r) return null;
     // 会議の計測を止めたら、会議の終わりと記録の終わりを同じ時刻にする（ずれるとログが分かれて見える）
     let at = null;
-    if (r.entry.meetingId) {
+    if (endAt != null) {
+      at = Math.max(r.entry.a + MIN, Math.min(endAt, now));
+      if (r.entry.meetingId) endMeetingEarly(state, now, minOfDay(at));
+    } else if (r.entry.meetingId) {
       // 切り捨てる（いまより後ろにすると、そのあいだ「会議中」のままになるため）。次に始める作業の開始とも同じ時刻になる
       at = floorTs(state, now);
       if (at <= r.entry.a) at = Math.max(r.entry.a + MIN, now);   // 1単位に満たないときは、いまで止める（作業と同じ）
