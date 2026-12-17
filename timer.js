@@ -243,8 +243,8 @@
       $("hero").classList.remove("over", "warn");
       $("mSub").textContent = "Outlookの予定から";
     } else if (isFuture()) {
-      // 先の日：勤務時間のうち、会議・昼休み・予約で埋まっていない時間
-      const free = sm.r.segs.filter((x) => x.type === "free" && x.a >= sm.r.ws && x.b <= sm.r.we).reduce((n, x) => n + x.b - x.a, 0);
+      // 先の日：勤務時間のうち、会議・昼休みで埋まっていない時間（今日の「残り作業時間」と同じ数え方。予約は引かない）
+      const free = sm.r.segs.filter((x) => (x.type === "free" || x.type === "plan") && x.a >= sm.r.ws && x.b <= sm.r.we).reduce((n, x) => n + x.b - x.a, 0);
       const planned = sm.r.segs.filter((x) => x.type === "plan").reduce((n, x) => n + x.b - x.a, 0);
       $("heroLabel").textContent = "空き時間";
       setFlap(T.dur(free));
@@ -362,12 +362,6 @@
   function renderPrompts() {
     $("prompts").replaceChildren();
     let a = ask;
-    if (!a && S.pendingAway) {
-      const { a: pa, b: pb } = S.pendingAway;
-      a = { text: T.clock(pa) + "〜" + T.clock(pb) + "（" + T.dur((pb - pa) / T.MIN) + "）PCから離れていました", buttons: [
-        ["離席にする", () => mut((s) => { T.markAway(s, pa, pb, "away"); s.pendingAway = null; }), true],
-        ["作業していた", () => mut((s) => { s.pendingAway = null; })]] };
-    }
     const box = $("barAsk");
     box.hidden = !a;
     if (!a) return;
@@ -770,6 +764,8 @@
           T.updateEntry(s, e.id, patch);
         },
         remove: { label: "削除", run: (s) => T.deleteEntry(s, e.id) },
+        // 離席は手動で指定する：終わった記録を「離席」にする（未入力の枠の「離席にする」と同じ）
+        away: !live && e.kind !== "away" && !e.meetingId ? (s) => T.updateEntry(s, e.id, { kind: "away", name: "離席", taskId: null, project: "", override: true }) : null,
         stop: live ? (s) => T.stopMeeting(s, env.now()) : null,
         // 過去の記録：同じ名前・区分・業務の種類で、いまから新しく始める（今日だけ）
         startNow: !live && isToday && T.kindOf(e.kind) !== "meeting" && e.kind !== "away" ? () => beginTask((s) => { const t = T.addTask(s, e.name, e.project, e.kind); return Object.assign({}, t, { kind: T.kindOf(e.kind), project: e.project }); }) : null,
@@ -915,7 +911,10 @@
       typeChips(cur.project, (t) => { cur.project = t; refreshSheet(); }),
       md.note ? el("div", { class: "muted", text: md.note }) : null,
       el("div", { class: "row-end" }, [
-        md.remove ? el("button", { type: "button", class: "danger", text: md.remove.label, onclick: () => { mut((s) => md.remove.run(s, Object.assign({}, cur))); closeSheet(); } }) : el("span"),
+        el("div", { class: "row-actions" }, [
+          md.remove ? el("button", { type: "button", class: "danger", text: md.remove.label, onclick: () => { mut((s) => md.remove.run(s, Object.assign({}, cur))); closeSheet(); } }) : null,
+          md.away ? el("button", { type: "button", text: "離席にする", onclick: () => { mut((s) => md.away(s)); closeSheet(); } }) : null
+        ]),
         el("div", { class: "row-actions" }, [
           md.stop ? el("button", { type: "button", class: "stop-btn", text: "■ 停止", onclick: () => { mut((s) => { md.save(s, Object.assign({}, cur, { name: cur.name || md.draft.name })); md.stop(s); }); closeSheet(); } }) : null,
           md.startNow ? el("button", { type: "button", text: "▶ いま開始", onclick: () => { closeSheet(); md.startNow(); } }) : null,
@@ -1017,7 +1016,7 @@
 
   // ---------- 設定 ----------
   $("hSettings").onclick = () => { $("settingsCard").hidden = !$("settingsCard").hidden; $("hSettings").classList.toggle("on", !$("settingsCard").hidden); $("hSettings").classList.toggle("on", !$("settingsCard").hidden); render(); if (!$("settingsCard").hidden) $("settingsCard").scrollIntoView({ behavior: "smooth" }); };
-  const SET = { sEvery: "outlookEvery", sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sIdle: "idleMin", sRound: "roundMin", sLogRound: "logRoundMin", sWorkCats: "workCats", sTypes: "workTypes", sLeaveFull: "leaveFull", sLeaveAm: "leaveAm", sLeavePm: "leavePm", sReport: "reportPageId", sView: "viewPageId" };
+  const SET = { sEvery: "outlookEvery", sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sRound: "roundMin", sLogRound: "logRoundMin", sWorkCats: "workCats", sTypes: "workTypes", sLeaveFull: "leaveFull", sLeaveAm: "leaveAm", sLeavePm: "leavePm", sReport: "reportPageId", sView: "viewPageId" };
   const CHK = { sLunch: "lunch", sAuto: "autoOutlook", sChime: "endChime" };
   $("chimeTry").onclick = () => window.NippoChime && window.NippoChime(0.5);
   async function renderArchive() {
@@ -1128,7 +1127,7 @@
       });
       setAsk({ text: "会議が重なっています：" + (runMt ? [runMt].concat(waiting) : waiting).map((x) => x.title + "（" + x.start + "〜）").join("／"), buttons: [
         ...waiting.map((x) => [x.title + " に" + (runMt ? "切り替える" : "出る"), () => pick(x.id), true]),
-        [runMt ? "このまま" : "どれにも出ない", () => mut((s) => { if (!runMt) waiting.forEach((x) => { const q = T.day(s, date).meetings.find((y) => y.id === x.id); if (q) q.skip = true; }); })]] });
+        [runMt ? "このまま" : "どれにも出ない", () => mut((s) => { waiting.forEach((x) => { const q = T.day(s, date).meetings.find((y) => y.id === x.id); if (q) q.skip = true; }); })]] });   // このまま：始まった会議は「出なかった」（残すと、今の会議を止めたあとにその時間を覆う）
       return;
     }
     const mt = waiting[0];

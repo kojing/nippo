@@ -10,7 +10,6 @@
     "sidePanel",
     "alarms",
     "notifications",
-    "idle",
     "offscreen"
   ],
   "host_permissions": [

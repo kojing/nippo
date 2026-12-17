@@ -1,4 +1,4 @@
-/* 業務カウントダウン：バッジ・ポモドーロの通知・離席の検出 */
+/* 業務カウントダウン：バッジ・通知・会議の自動開始・Outlookの同期・保管 */
 self.window = self;   // 日報アシスタントの共通コードは window を前提にしている
 importScripts("core.js", "nippo-adapter.js", "confluence.js", "sync.js", "env-chrome.js", "timer-core.js", "timer-sync.js");
 const T = self.NippoTimer;
@@ -118,7 +118,6 @@ async function refresh(s) {
     await chrome.action.setBadgeBackgroundColor({ color });
     await chrome.action.setTitle({ title: run ? "作業中：" + run.entry.name : "作業が止まっています" });
   }
-  chrome.idle.setDetectionInterval(Math.max(60, (+s.settings.idleMin || 5) * 60));
 }
 
 // 終業のチャイム：見えないページ（offscreen）を開いて鳴らす
@@ -157,26 +156,6 @@ chrome.notifications.onButtonClicked.addListener(async (id, idx) => {
 
 chrome.alarms.onAlarm.addListener((a) => a.name === "archive" ? archive() : a.name === "outlook" ? outlookSync() : refresh());
 chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch[KEY]) refresh(T.normalize(ch[KEY].newValue)); });
-
-// 離席：作業中にPCから離れていたら、戻ったときにサイドパネルで聞く
-chrome.idle.onStateChanged.addListener(async (state) => {
-  const s = await load();
-  const now = Date.now();
-  if (state === "idle" || state === "locked") {
-    if (T.findRunning(s) && !s.idle) {
-      const back = state === "idle" ? (+s.settings.idleMin || 5) * T.MIN : 0;
-      s.idle = { since: now - back };
-      await save(s);
-    }
-  } else if (state === "active" && s.idle) {
-    const a = s.idle.since;
-    s.idle = null;
-    if (T.findRunning(s) && now - a >= (+s.settings.idleMin || 5) * T.MIN) {
-      s.pendingAway = { a, b: now };
-    }
-    await save(s);
-  }
-});
 
 chrome.notifications.onClicked.addListener(async (id) => {
   chrome.notifications.clear(id);
