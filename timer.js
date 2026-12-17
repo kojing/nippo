@@ -430,12 +430,12 @@
       // 進行中：止めていない記録、または計測中の会議（会議の区間は会議のIDで記録とつながる）。表現は上の欄と同じ
       const live = !x.future && x.b >= Math.floor(nowMin) && ((f && f.entry.b == null) || (run && run.entry.b == null && run.entry.meetingId && x.type === "meeting" && x.ref === run.entry.meetingId));
       const blk = el("div", {
-        class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.future ? " future" : "") + (live ? " live" : "") + (h < 40 ? " thin" : "") + (h < 16 ? " tiny" : ""),
+        class: "vt-blk c-" + x.type + (x.type === "plan" ? " k-" + x.kind : "") + (x.mref ? " gap-mt" : "") + (x.future ? " future" : "") + (live ? " live" : "") + (h < 40 ? " thin" : "") + (h < 16 ? " tiny" : ""),
         style: "top:" + y(x.a) + ";height:" + Math.max(2, h - 1).toFixed(1) + "px",
         "data-label": (x.type === "gap" ? "未入力" : (x.name || "")) + "　" + T.fromMin(x.a) + "–" + T.fromMin(x.b) + "・" + T.dur(x.b - x.a),
         onclick: () => { if (!drag || !drag.moved) openSegSheet(x); }
       }, [
-        el("span", { class: "vt-name", "data-late": x.type === "plan" && isLatePlan(x) ? "1" : null, text: x.type === "gap" ? "" : (x.name || "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + T.placeLabel(mtOf(x).location) : "") }),
+        el("span", { class: "vt-name", "data-late": x.type === "plan" && isLatePlan(x) ? "1" : null, text: x.type === "gap" ? (x.mname || "") : (x.name || "") + (h < 40 && h >= 16 && mtOf(x) && mtOf(x).location ? "・" + T.placeLabel(mtOf(x).location) : "") }),
         el("span", { class: "vt-time", text: T.fromMin(x.a) + "–" + (live ? "いま" : T.fromMin(x.b)) + "・" + T.dur(x.b - x.a) + (mtOf(x) && mtOf(x).location ? "・" + T.placeLabel(mtOf(x).location) : "") })
       ]);
       // 端が記録の開始・終了と一致するときだけ、つまんで動かせる
@@ -716,7 +716,7 @@
   // 未入力はすぐ編集画面。記録・予約・会議は、まず中身のプレビュー（右上の「編集」で編集画面へ）
   function openSegSheet(x) {
     if (x.type === "plan") return openSheet({ kind: "plan", id: x.ref, view: true });
-    if (x.type === "gap") openSheet({ kind: "gap", a: x.a, b: x.b });
+    if (x.type === "gap") openSheet({ kind: "gap", a: x.a, b: x.b, mref: x.mref || null });
     else if (x.type === "meeting" && !T.findEntry(S, x.ref)) openSheet({ kind: "meeting", id: x.ref, view: true });
     else if (x.type === "lunch") { if (x.ref === "lunch") { $("hoursCard").hidden = false; render(); $("hoursCard").scrollIntoView({ behavior: "smooth" }); } else openSheet({ kind: "meeting", id: x.ref, view: true }); }
     else if (x.ref) openSheet({ kind: "entry", id: x.ref, view: true });
@@ -769,7 +769,8 @@
         stop: live ? (s) => T.stopMeeting(s, env.now()) : null,
         // 過去の記録：同じ名前・区分・業務の種類で、いまから新しく始める（今日だけ）
         startNow: !live && isToday && T.kindOf(e.kind) !== "meeting" && e.kind !== "away" ? () => beginTask((s) => { const t = T.addTask(s, e.name, e.project, e.kind); return Object.assign({}, t, { kind: T.kindOf(e.kind), project: e.project }); }) : null,
-        place: T.placeLabel((T.meetingOf(S, f.date, e) || {}).location), join: (T.meetingOf(S, f.date, e) || {}).joinUrl || T.urlInPlace((T.meetingOf(S, f.date, e) || {}).location)
+        // 会議の記録は会議の場所と入口。会議から変えた記録は、記録に残した場所と入口
+        place: T.placeLabel((T.meetingOf(S, f.date, e) || e).location), join: (T.meetingOf(S, f.date, e) || e).joinUrl || T.urlInPlace((T.meetingOf(S, f.date, e) || e).location)
       };
     }
     if (c.kind === "plan") {
@@ -801,7 +802,7 @@
           Object.assign(mm, { title: dr.name, start: dr.start, end: dr.end });
           if (T.typeOf(s, mm.project) !== dr.project) T.setMeetingType(s, date, m.id, dr.project);
         },
-        remove: { label: "削除", run: (s) => T.deleteMeeting(s, date, m.id) },   // 消した会議は、同期し直しても戻さない
+        remove: { label: "削除", run: (s) => T.deleteMeeting(s, date, m.id) },   // まだ始まっていない会議は、同期し直すと戻る（予約と同じ）
         startNow: isToday && !m.ended && !(T.findRunning(S) && T.findRunning(S).entry.meetingId === m.id) && T.toMin(m.start) <= T.minOfDay(now) && T.minOfDay(now) < T.toMin(m.end) ? () => mut((s) => T.startMeetingNow(s, date, m.id, env.now())) : null,
         stop: inProgress && T.findRunning(S) && T.findRunning(S).entry.meetingId === m.id ? (s) => T.stopMeeting(s, env.now()) : null,   // 計測中の会議だけ止められる
         note: "同じ会議（定例の別の回も）は、次から同じ業務の種類になります",
@@ -810,10 +811,16 @@
       };
     }
     if (c.kind === "gap") {
+      // 計測していない過去の会議：最初から会議の名前・区分で、保存すると会議として記録する
+      const gm = c.mref && d.meetings.find((x) => x.id === c.mref);
       return {
-        status: "未入力",
-        draft: { name: "", kind: "work", project: T.defaultType(S), start: T.fromMin(c.a), end: T.fromMin(c.b) },
-        save: (s, dr) => { const t = T.addTask(s, dr.name, dr.project, dr.kind); T.rememberType(s, t, dr.project); T.assignGap(s, date, T.atMin(date, T.toMin(dr.start)), T.atMin(date, T.toMin(dr.end)), Object.assign({}, t, { kind: dr.kind, project: dr.project })); },
+        status: gm ? "未入力（会議：" + gm.title + "）" : "未入力",
+        draft: gm ? { name: gm.title, kind: "meeting", project: T.typeOf(S, gm.project), start: T.fromMin(c.a), end: T.fromMin(c.b) }
+          : { name: "", kind: "work", project: T.defaultType(S), start: T.fromMin(c.a), end: T.fromMin(c.b) },
+        save: (s, dr) => {
+          const t = T.addTask(s, dr.name, dr.project, dr.kind); T.rememberType(s, t, dr.project);
+          T.assignGap(s, date, T.atMin(date, T.toMin(dr.start)), T.atMin(date, T.toMin(dr.end)), Object.assign({}, t, { kind: dr.kind, project: dr.project }, gm && T.kindOf(dr.kind) === "meeting" ? { meetingId: gm.id } : {}));
+        },
         remove: { label: "離席にする", run: (s, dr) => T.assignGap(s, date, T.atMin(date, T.toMin(dr.start)), T.atMin(date, T.toMin(dr.end)), { id: null, name: "離席", kind: "away" }) }
       };
     }
@@ -1070,7 +1077,7 @@
       : T.dateLabel(date) + "・" + T.clock(d.fetchedAt) + " に読み込み（" + (d.fetchSource === "screen" ? "画面の表示から。場所やURLが取れないことがあります" : d.fetchSource === "own" ? "自分の予定表から" : "読み込み方は不明") + "）";
     const ms = d.meetings.filter((m) => !m.allDay);
     $("mtCheck").replaceChildren(...(ms.length ? ms.map((m) => el("li", {}, [
-      el("b", { text: m.start + " " + m.title + (m.skip ? "（出なかった）" : "") }),
+      el("b", { text: m.start + " " + m.title }),
       el("span", { class: m.location ? "" : "none", text: "場所：" + (T.placeLabel(m.location) || "なし") }),
       m.joinUrl ? el("a", { href: m.joinUrl, target: "_blank", rel: "noopener", text: T.joinLabel(m.joinUrl) + "：" + m.joinUrl.replace(/^https:\/\//, "").slice(0, 40) + (m.joinUrl.length > 48 ? "…" : "") }) : el("span", { class: "none", text: "URL：なし" })
     ])) : [el("li", { class: "none", text: "会議はありません" })]));

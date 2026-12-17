@@ -226,14 +226,20 @@
     const d = state.days[date];
     if (!d) return null;
     const m = minOfDay(now);
-    const mt = d.meetings.find((x) => !x.skip && !x.allDay && !x.isBreak && toMin(x.start) <= m && m < toMin(x.end));
-    if (!mt) return null;
+    // 終えるのは計測中の会議だけ（計測していない会議には触らない。記録が正）
+    const run = findRunning(state);
+    const active = d.meetings.filter((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && toMin(x.start) <= m && m < toMin(x.end));
+    const own = run && run.entry.meetingId ? active.find((x) => x.id === run.entry.meetingId) : null;
+    const targets = own ? [own] : [];
+    if (!targets.length) return null;
     const u = +state.settings.logRoundMin || 5;
-    const endAt = Math.min(endMin != null ? endMin : Math.floor(m / u) * u, toMin(mt.end));
-    mt.ended = true;   // 途中で終えた印。同期し直しても、もう一度始まったり「会議中」と判断されたりしない
-    if (endAt <= toMin(mt.start)) mt.skip = true;
-    else mt.end = fromMin(endAt);
-    return mt;
+    targets.forEach((mt) => {
+      const endAt = Math.min(endMin != null ? endMin : Math.floor(m / u) * u, toMin(mt.end));
+      mt.ended = true;   // 途中で終えた印。同期し直しても、もう一度始まったり「会議中」と判断されたりしない
+      if (endAt <= toMin(mt.start)) mt.skip = true;
+      else mt.end = fromMin(endAt);
+    });
+    return targets[0];
   }
   function autoPlan() { return null; }   // 互換のため（予約は手動で始める）
   // 会議は自動で始める：開始時刻になったら、その時刻から会議として計測する（止めれば早く終わったことになる）
@@ -269,12 +275,14 @@
     if (min <= toMin(mt.start)) { mt.skip = true; return; }
     mt.end = fromMin(min); mt.ended = true;
   }
-  // 会議を削除する：会議と、その会議の記録を消す。同期し直しても戻さない（消した会議を覚えておく）
-  function deleteMeeting(state, date, id) {
+  // 会議を削除する：会議と、その会議の記録を消す
+  // 消しただけの会議は、まだ始まっていなければ同期し直したときに戻る（予約と同じ）。
+  // gone を渡したとき（検討などに変えて予約にしたとき）だけ、同期し直しても戻さない（予約と二重にならないように）
+  function deleteMeeting(state, date, id, gone) {
     const d = day(state, date);
     const mt = d.meetings.find((x) => x.id === id);
     if (!mt) return;
-    d.removedMeetings = (d.removedMeetings || []).concat([mt.title + "|" + mt.origStart]);
+    if (gone) d.removedMeetings = (d.removedMeetings || []).concat([mt.title + "|" + mt.origStart]);
     d.meetings = d.meetings.filter((x) => x !== mt);
     d.log = d.log.filter((e) => e.meetingId !== id);
   }
@@ -344,7 +352,8 @@
     const d = state.days[dateStr(now)];
     if (!d) return null;
     const m = minOfDay(now);
-    return d.meetings.find((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && toMin(x.start) <= m && m < toMin(x.end)) || null;
+    const run = findRunning(state);   // 計測中の会議だけ（計測していない会議は「会議中」としない）
+    return (run && run.entry.meetingId && d.meetings.find((x) => x.id === run.entry.meetingId && !x.skip && !x.ended && toMin(x.start) <= m && m < toMin(x.end))) || null;
   }
   // 編集画面から会議を別の区分にしたとき：会議は消して（同期し直しても戻さない）、過去の分は記録、これからの分は予約にする（場所と入口は予約に引き継ぐ）
   function convertMeeting(state, date, id, draft, now) {
@@ -352,7 +361,7 @@
     const mt = d.meetings.find((x) => x.id === id);
     if (!mt) return;
     const place = { location: mt.location || "", joinUrl: mt.joinUrl || "" };   // 場所とZoomなどの入口は予約に引き継ぐ
-    deleteMeeting(state, date, id);
+    deleteMeeting(state, date, id, true);
     const a = toMin(draft.start), b = toMin(draft.end);
     const nm = dateStr(now) === date ? minOfDay(now) : (date < dateStr(now) ? 24 * 60 : 0);
     const t = addTask(state, draft.name, draft.project, draft.kind);
@@ -538,8 +547,15 @@
     const d = day(state, date);
     a = nearTs(state, a); b = nearTs(state, b);
     if (b <= a) return;
-    d.log.push({ id: uid(), kind: kindOf(task.kind), taskId: task.id || null, name: task.name, project: task.project || "", a, b });
+    const e = { id: uid(), kind: kindOf(task.kind), taskId: task.id || null, name: task.name, project: task.project || "", a, b };
+    if (task.meetingId) {   // 会議として記録する（未入力になった過去の会議）
+      e.meetingId = task.meetingId;
+      const mt = d.meetings.find((x) => x.id === task.meetingId);
+      if (mt) mt.started = true;
+    }
+    d.log.push(e);
     sortLog(d);
+    return e;
   }
   function applyEntryTask(state, id, task) {
     updateEntry(state, id, { kind: kindOf(task.kind), taskId: task.id || null, name: task.name, project: task.project || "", override: true });
@@ -551,7 +567,13 @@
     if (!f) return;
     f.entry.kind = kindOf(kind);
     f.entry.override = true;   // 手で直した記録は、重なっている会議より優先して表示・集計する
-    if (f.entry.kind !== "meeting") delete f.entry.meetingId;
+    if (f.entry.kind !== "meeting" && f.entry.meetingId) {
+      // 会議の記録を検討などに変えたら、会議とのつながりを切る。場所とZoomなどの入口は記録に残す（あとで会議に戻しても使える）
+      const mid = f.entry.meetingId, mt = (state.days[f.date].meetings || []).find((x) => x.id === mid);
+      if (mt) { if (mt.location) f.entry.location = mt.location; if (mt.joinUrl) f.entry.joinUrl = mt.joinUrl; }
+      delete f.entry.meetingId;
+      fitMeetingToLog(state, f.date, mid);   // 記録がなくなった会議は消える（会議の予定がその時間に残らないように）
+    }
     const t = f.entry.taskId && state.tasks.find((x) => x.id === f.entry.taskId);
     if (t) t.kind = kindOf(kind);
   }
@@ -713,6 +735,8 @@
       else if (ov) label = { type: kindOf(ov.e.kind), name: ov.e.name, ref: ov.e.id, project: ov.e.project };
       // 記録は会議の予定より優先する（会議はOutlookからの予定、記録は自分が計測したもの）
       else if (ex.length) { const x = ex[ex.length - 1]; label = { type: kindOf(x.e.kind), name: x.e.name, ref: x.e.id, project: x.e.project }; }
+      // 計測していない過去の会議は未入力（計測した会議が「出た」会議）。会議の名前は残し、押すと会議として記録できる
+      else if (meet && !meet.m.isBreak && c < nowMin) label = { type: "gap", name: "未入力", ref: "", mref: meet.m.id, mname: meet.m.title };
       else if (meet && !meet.m.isBreak) label = { type: "meeting", name: meet.m.title, ref: meet.m.id, project: meet.m.project || "" };
       else if (c >= nowMin && plans.some((x) => x.a <= c && c < x.b)) {
         const x = plans.filter((q) => q.a <= c && c < q.b)[0];
@@ -723,7 +747,7 @@
       else if (c < nowMin) label = { type: "gap", name: "未入力", ref: "" };
       else label = { type: "free", name: "", ref: "" };
       const future = c >= nowMin;
-      const key = label.type + "|" + label.ref + "|" + future;
+      const key = label.type + "|" + label.ref + "|" + (label.mref || "") + "|" + future;
       if (cur && cur.key === key) cur.b = m + 1;
       else { cur = Object.assign({ key, a: m, b: m + 1, future }, label); segs.push(cur); }
     }
@@ -828,7 +852,7 @@
       if (seenKeys.has(k) || seenKeys.has(k2)) return false;
       seenKeys.add(k); seenKeys.add(k2);
       if (fixedKeys.has(k)) return false;                       // 動かさない会議
-      if ((d.removedMeetings || []).includes(k)) return false;  // 消した会議は戻さない
+      if ((d.removedMeetings || []).includes(k)) return false;  // 予約に変えた会議は戻さない
       return first || toMin(e.start) > nowM;                    // 2回目からは、まだ始まっていない予定だけ
     });
     const used = new Set();

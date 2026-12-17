@@ -498,3 +498,6 @@ body.past .hero-label, body.past .hero-num { color: var(--fg); }
 .undo-toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 8px; background: var(--fg); color: var(--bg); font-size: 12px; box-shadow: 0 4px 12px rgba(0,0,0,.2); white-space: nowrap; }
 .undo-toast[hidden] { display: none; }
 .undo-toast button { border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; padding: 0; }
+
+/* 計測していない過去の会議：未入力の枠に、会議の名前を薄く出す（押すと会議として記録できる） */
+.vt-blk.c-gap.gap-mt .vt-name { color: var(--muted); font-weight: 400; }

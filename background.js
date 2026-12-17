@@ -81,28 +81,13 @@ async function refresh(s) {
   // 終業時刻・会議の開始で今の作業を止め、会議は自動で計測を始める（どちらも通知はしない）
   const cut = T.autoStop(s, now);
   const met = T.autoMeeting(s, now);
-  // 会議の3分前に知らせる（会議名・場所。Zoomなどがあれば入るボタン）
-  const soon = T.meetingsSoon(s, now, 3);
-  soon.forEach((m) => { m.soonNotified = m.start; });
-  // 開始時刻になったら「時間です」（会議も予約も）
-  const starting = T.meetingsStarting(s, now);
-  starting.forEach((m) => { m.nowNotified = m.start; m.soonNotified = m.start; });
-  // 予約の時間になったら知らせる（始めるのは手動）
-  const due = T.duePlans(s, now).filter((p) => !p.notified);
-  due.forEach((p) => { p.notified = true; });
   // 終業時刻になったら知らせてチャイムを鳴らす（その日1回。終業時刻を延ばしたら、延ばした時刻でもう一度）
   const td = T.dateStr(now), tday = s.days[td];
   const endAt = tday && !(tday.leave && tday.leave.kind === "full") ? T.atMin(td, T.toMin(tday.end)) : null;
   const endNow = endAt != null && now >= endAt && now < endAt + 10 * T.MIN && tday.endNotified !== tday.end;
   if (endNow) tday.endNotified = tday.end;
-  if (cut || met || soon.length || starting.length || due.length || endNow) {
+  if (cut || met || endNow) {
     await save(s);   // 保存すると onChanged でもう一度 refresh が呼ばれる（バッジはそこで直す）
-    // 会議は本文に場所、入口があれば「Zoomに入る」。同じIDなので「時間です」は3分前の通知を置き換える
-    const meet = (m, title) => notify("meet:" + m.id, title + m.title, T.placeLabel(m.location), (m.joinUrl || T.urlInPlace(m.location)) ? [T.joinLabel(m.joinUrl || T.urlInPlace(m.location)) + "に入る"] : []);
-    soon.forEach((m) => meet(m, "会議が始まります："));
-    starting.forEach((m) => meet(m, "時間です："));
-    // 会議から作った予約は、本文に場所、入口があれば「Zoomに入る」も付ける
-    due.forEach((p) => { const u = p.joinUrl || T.urlInPlace(p.location); notify("plan:" + p.id, "時間です：" + p.name, T.placeLabel(p.location), ["開始する"].concat(u ? [T.joinLabel(u) + "に入る"] : [])); });
     if (endNow) { notify("end", "終業時刻です（" + tday.end + "）", "", []); if (s.settings.endChime !== false) chime(); }
     return;
   }
@@ -137,30 +122,6 @@ function notify(id, title, message, buttons) {
     buttons: (buttons || []).map((t) => ({ title: t }))
   }, () => void chrome.runtime.lastError);
 }
-
-chrome.notifications.onButtonClicked.addListener(async (id, idx) => {
-  if (id.startsWith("plan:")) {
-    const s = await load();
-    if (idx === 1) {   // 「Zoomに入る」
-      const p = Object.values(s.days).flatMap((d) => d.plans || []).find((x) => x.id === id.slice(5));
-      const u = p && (p.joinUrl || T.urlInPlace(p.location));
-      if (u && /^https:\/\//.test(u)) chrome.tabs.create({ url: u });
-      chrome.notifications.clear(id);
-      return;
-    }
-    T.startPlan(s, id.slice(5), Date.now());
-    chrome.notifications.clear(id);
-    await save(s);
-    return;
-  }
-  if (id.startsWith("meet:")) {
-    const s = await load();
-    const m = Object.values(s.days).flatMap((d) => d.meetings).find((x) => x.id === id.slice(5));
-    const u = m && (m.joinUrl || T.urlInPlace(m.location));
-    if (u && /^https:\/\//.test(u)) chrome.tabs.create({ url: u });
-    chrome.notifications.clear(id);
-  }
-});
 
 chrome.alarms.onAlarm.addListener((a) => a.name === "archive" ? archive() : a.name === "outlook" ? outlookSync() : refresh());
 chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch[KEY]) refresh(T.normalize(ch[KEY].newValue)); });
