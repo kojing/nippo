@@ -447,7 +447,7 @@
         else if (live && !isPast() && Math.abs(x.b - sm.r.nowMin) < 1) { blk.dataset.eb = f.entry.id; blk.append(handle("b", f, x, blk, sm)); }
       }
       // カーソルを乗せている記録・予約は、Delete / Backspace で消せる
-      const del = f ? { kind: "entry", id: f.entry.id } : x.type === "plan" && x.ref ? { kind: "plan", id: x.ref } : null;
+      const del = f ? { kind: "entry", id: f.entry.id } : x.type === "plan" && x.ref ? { kind: "plan", id: x.ref } : x.type === "meeting" && x.ref ? { kind: "meeting", id: x.ref } : null;
       if (del) { blk.onpointerenter = () => { hoverDel = del; }; blk.onpointerleave = () => { if (hoverDel === del) hoverDel = null; }; }
       // 会議も端をつまんで時刻を直せる（直した会議は、Outlookと同期し直しても動かさない）
       if (x.type === "meeting" && !live) {
@@ -692,12 +692,12 @@
     if (e.key !== "Delete" && e.key !== "Backspace") return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-    const c = sheetCtx ? (sheetCtx.kind === "entry" || sheetCtx.kind === "plan") && sheetCtx.id ? sheetCtx : null : hoverDel;
+    const c = sheetCtx ? (sheetCtx.kind === "entry" || sheetCtx.kind === "plan" || sheetCtx.kind === "meeting") && sheetCtx.id ? sheetCtx : null : hoverDel;
     if (!c) return;
     const md = blockModel(c, today());
     if (!md || !md.remove || md.remove.label !== "削除") return;
     e.preventDefault();
-    const snap = JSON.stringify(S), label = md.draft && md.draft.name ? md.draft.name : (c.kind === "plan" ? "予約" : "記録");
+    const snap = JSON.stringify(S), label = md.draft && md.draft.name ? md.draft.name : (c.kind === "plan" ? "予約" : c.kind === "meeting" ? "会議" : "記録");
     hoverDel = null;
     mut((s) => md.remove.run(s, Object.assign({}, md.draft)));
     if (sheetCtx) closeSheet();
@@ -784,7 +784,8 @@
           const fresh = !p || T.atMin(date, T.toMin(dr.start)) > env.now();
           T.savePlan(s, date, Object.assign(p ? { id: p.id, started: fresh ? false : p.started } : {}, dr, fresh ? { dismissed: false, notified: false } : {})); T.rememberType(s, s.tasks.find((x) => x.name === dr.name), dr.project); },
         remove: p ? { label: "削除", run: (s) => T.deletePlan(s, date, p.id) } : null,
-        startNow: p && isToday ? () => beginPlan(p.id) : null
+        startNow: p && isToday ? () => beginPlan(p.id) : null,
+        place: p ? T.placeLabel(p.location) : "", join: p ? p.joinUrl || T.urlInPlace(p.location) : ""
       };
     }
     if (c.kind === "meeting") {
@@ -800,8 +801,9 @@
           Object.assign(mm, { title: dr.name, start: dr.start, end: dr.end });
           if (T.typeOf(s, mm.project) !== dr.project) T.setMeetingType(s, date, m.id, dr.project);
         },
-        remove: { label: "出なかった", run: (s) => { T.day(s, date).meetings.find((x) => x.id === m.id).skip = true; } },
-        stop: inProgress ? (s) => { const r = T.findRunning(s); if (r && r.entry.meetingId === m.id) T.stopMeeting(s, env.now()); else T.endMeetingEarly(s, env.now()); } : null,
+        remove: { label: "削除", run: (s) => T.deleteMeeting(s, date, m.id) },   // 消した会議は、同期し直しても戻さない
+        startNow: isToday && !m.ended && !(T.findRunning(S) && T.findRunning(S).entry.meetingId === m.id) && T.toMin(m.start) <= T.minOfDay(now) && T.minOfDay(now) < T.toMin(m.end) ? () => mut((s) => T.startMeetingNow(s, date, m.id, env.now())) : null,
+        stop: inProgress && T.findRunning(S) && T.findRunning(S).entry.meetingId === m.id ? (s) => T.stopMeeting(s, env.now()) : null,   // 計測中の会議だけ止められる
         note: "同じ会議（定例の別の回も）は、次から同じ業務の種類になります",
         place: T.placeLabel(m.location), join: m.joinUrl || T.urlInPlace(m.location),
         overlaps: T.overlapsOf(S, date, m), date, mid: m.id
@@ -839,10 +841,9 @@
         el("span", { class: "muted", text: md.place ? "場所：" + md.place : "" }),
         md.join ? el("button", { type: "button", class: "join-btn", text: T.joinLabel(md.join) + "に入る", onclick: () => env.openUrl(md.join) }) : null
       ]) : null,
-      // 重なっている会議：どちらに出るかをここで選べる（選ばなかったほうは「出なかった」）
+      // 重なっている会議（見るだけ。出る・出ないの選択はしない）
       md.overlaps && md.overlaps.length ? el("div", { class: "overlaps" }, [el("span", { class: "muted", text: "重なっている会議" })].concat(md.overlaps.map((o) => el("div", { class: "ov-row" }, [
-        el("span", { text: o.start + "–" + o.end + "　" + o.title }),
-        el("button", { type: "button", class: "ov-go", text: "こちらに出る", onclick: () => { mut((s) => { const ms = T.day(s, md.date).meetings; const me = ms.find((x) => x.id === md.mid); const it = ms.find((x) => x.id === o.id); if (me) me.skip = true; if (it) it.skip = false; }); closeSheet(); } })])))) : null,
+        el("span", { text: o.start + "–" + o.end + "　" + o.title })])))) : null,
       md.stop || md.startNow ? el("div", { class: "row-end" }, [el("span"), el("div", { class: "row-actions" }, [
         md.stop ? el("button", { type: "button", class: "stop-btn", text: "■ 停止", onclick: () => { mut((s) => md.stop(s)); closeSheet(); } }) : null,
         md.startNow ? el("button", { type: "button", class: "primary", text: "▶ いま開始", onclick: () => { closeSheet(); md.startNow(); } }) : null
@@ -1110,32 +1111,19 @@
     if (a || b) { await env.save(S); render(); if (b) syncMsg("会議が始まりました：" + b.title); return; }
     const run = T.findRunning(S);
     const date = realToday(), m = T.minOfDay(now);
-    // いま進行中で、まだ始めていない会議（出なかった・途中で終えたものは除く）
+    // いま進行中で、まだ始めていない会議（途中で終えたものは除く）
     const active = T.day(S, date).meetings.filter((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && T.toMin(x.start) <= m && m < T.toMin(x.end));
     const waiting = active.filter((x) => !x.started && !(run && run.entry.meetingId === x.id) && !askedLate.has(x.id));
     if (!waiting.length) return;
-    const runMt = run && run.entry.meetingId ? active.find((x) => x.id === run.entry.meetingId) : null;
-    if (waiting.length > 1 || runMt) {
-      // 会議が重なっている：どれに出るかを確かめる（選んだもの以外は「出なかった」）
-      waiting.forEach((x) => askedLate.add(x.id));
-      const pick = (id) => mut((s) => {
-        const ms = T.day(s, date).meetings;
-        waiting.forEach((x) => { if (x.id !== id) { const q = ms.find((y) => y.id === x.id); if (q) q.skip = true; } });
-        const r2 = T.findRunning(s);
-        if (r2 && r2.entry.meetingId) { T.endMeetingEarly(s, env.now()); T.stopMeeting(s, env.now()); const q = ms.find((y) => y.id === id); q.started = true; const e = T.start(s, { id: null, name: q.title, kind: "meeting", project: q.project }, env.now()); e.meetingId = q.id; }
-        else T.startMeetingAt(s, date, id);
-      });
-      setAsk({ text: "会議が重なっています：" + (runMt ? [runMt].concat(waiting) : waiting).map((x) => x.title + "（" + x.start + "〜）").join("／"), buttons: [
-        ...waiting.map((x) => [x.title + " に" + (runMt ? "切り替える" : "出る"), () => pick(x.id), true]),
-        [runMt ? "このまま" : "どれにも出ない", () => mut((s) => { waiting.forEach((x) => { const q = T.day(s, date).meetings.find((y) => y.id === x.id); if (q) q.skip = true; }); })]] });   // このまま：始まった会議は「出なかった」（残すと、今の会議を止めたあとにその時間を覆う）
-      return;
-    }
-    const mt = waiting[0];
+    // 開始時刻が同じで重なっている会議は、自動でも確認でも始めない（プレビューの「▶ いま開始」で自分で始める）
+    waiting.filter((x) => T.sameStart(S, date, x).length).forEach((x) => askedLate.add(x.id));
+    const one = waiting.filter((x) => !askedLate.has(x.id));
+    if (!one.length) return;
+    const mt = one[0];
     askedLate.add(mt.id);
     setAsk({ text: "会議が始まっています：" + mt.title + "（" + mt.start + "〜）", buttons: [
       ["会議を始める（" + mt.start + "から）", () => mut((s) => T.startMeetingAt(s, date, mt.id)), true],
-      ["出ていない", () => mut((s) => { const m = T.day(s, date).meetings.find((x) => x.id === mt.id); if (m) m.skip = true; })],
-      ["あとで", null]] });
+      ["始めない", null]] });
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkMeetings(); });
   window.addEventListener("focus", () => checkMeetings());

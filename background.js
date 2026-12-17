@@ -101,7 +101,8 @@ async function refresh(s) {
     const meet = (m, title) => notify("meet:" + m.id, title + m.title, T.placeLabel(m.location), (m.joinUrl || T.urlInPlace(m.location)) ? [T.joinLabel(m.joinUrl || T.urlInPlace(m.location)) + "に入る"] : []);
     soon.forEach((m) => meet(m, "会議が始まります："));
     starting.forEach((m) => meet(m, "時間です："));
-    due.forEach((p) => notify("plan:" + p.id, "時間です：" + p.name, "", ["開始する"]));
+    // 会議から作った予約は、本文に場所、入口があれば「Zoomに入る」も付ける
+    due.forEach((p) => { const u = p.joinUrl || T.urlInPlace(p.location); notify("plan:" + p.id, "時間です：" + p.name, T.placeLabel(p.location), ["開始する"].concat(u ? [T.joinLabel(u) + "に入る"] : [])); });
     if (endNow) { notify("end", "終業時刻です（" + tday.end + "）", "", []); if (s.settings.endChime !== false) chime(); }
     return;
   }
@@ -140,6 +141,13 @@ function notify(id, title, message, buttons) {
 chrome.notifications.onButtonClicked.addListener(async (id, idx) => {
   if (id.startsWith("plan:")) {
     const s = await load();
+    if (idx === 1) {   // 「Zoomに入る」
+      const p = Object.values(s.days).flatMap((d) => d.plans || []).find((x) => x.id === id.slice(5));
+      const u = p && (p.joinUrl || T.urlInPlace(p.location));
+      if (u && /^https:\/\//.test(u)) chrome.tabs.create({ url: u });
+      chrome.notifications.clear(id);
+      return;
+    }
     T.startPlan(s, id.slice(5), Date.now());
     chrome.notifications.clear(id);
     await save(s);

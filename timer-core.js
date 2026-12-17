@@ -129,7 +129,7 @@
     if (task.id) { const t = state.tasks.find((x) => x.id === task.id); if (t) t.last = now; }
     return e;
   }
-  // 自動で止める：終業時刻、または登録済みの会議（出なかった印のないもの）が始まったら、その時刻で今の作業を終える
+  // 自動で止める：会議が始まったら、その時刻で今の作業（会議を含む）を終える。会議は会議の終わりで止まる
   const LATE_START = 5;   // 会議を自動で始める・切り替えるのは、開始から何分以内か
   function autoStop(state, now) {
     const r = findRunning(state);
@@ -139,8 +139,7 @@
     // 会議以外は、終業時刻や予約の終わりでは止めない（■を押すまで続く）。会議が始まったときだけ切り替わる
     d.meetings.forEach((m) => {
       if (m.skip || m.ended || m.started || m.allDay || m.isBreak || toMin(m.start) == null) return;
-      if (r.entry.meetingId) return;   // 会議の途中で別の会議が始まっても、勝手には切り替えない（パネルで確かめる）
-      if (overlapsOf(state, r.date, m).some((o) => !o.ended && toMin(o.start) <= toMin(m.start))) return;   // 重なっている会議はどれに出るか確かめる
+      if (sameStart(state, r.date, m).length) return;   // 開始時刻が同じ会議が重なっているときは、自動では始めない（自分で始める）
       const at = atMin(r.date, toMin(m.start));
       // 始まってから5分以内のときだけ切り替える（あとから読み込んだ会議や、パソコンが止まっていた間の会議で、さかのぼって止めない）
       if (at > r.entry.a && now - at <= LATE_START * MIN) cuts.push({ at, reason: "meeting", title: m.title });
@@ -151,6 +150,8 @@
     if (!hit) return null;
     const name = r.entry.name;
     stop(state, now, hit.at);
+    // 会議の途中で別の会議が始まって切り替えたら、前の会議はそこで終わり
+    if (own && hit.reason === "meeting") closeMeetingAt(own, minOfDay(hit.at));
     return Object.assign({ name }, hit);
   }
   // 開始の beforeMin 分前〜開始までの会議で、まだ知らせていないもの（時刻が変わったらもう一度知らせる）
@@ -242,15 +243,52 @@
     if (!d) return null;
     const m = minOfDay(now);
     // 始まってから5分以内の会議だけ自動で始める（あとから読み込んだ会議は、自分で始める）
-    const mt = d.meetings.find((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && !x.started && toMin(x.start) <= m && m < toMin(x.end) && m - toMin(x.start) <= LATE_START);
+    // 重なっていても開始時刻が違えば、それぞれの開始時刻に始める（前の会議はそこで終わる）。開始時刻が同じ会議が重なっているときは始めない
+    const list = d.meetings.filter((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && !x.started && toMin(x.start) <= m && m < toMin(x.end) && m - toMin(x.start) <= LATE_START && !sameStart(state, date, x).length)
+      .sort((p, q) => toMin(p.start) - toMin(q.start));
+    let last = null;
+    list.forEach((mt) => {
+      const run = findRunning(state);
+      if (run && run.entry.meetingId === mt.id) { mt.started = true; return; }
+      const prev = run && run.entry.meetingId && d.meetings.find((x) => x.id === run.entry.meetingId);
+      mt.started = true;
+      const e = start(state, { id: null, name: mt.title, kind: "meeting", project: mt.project }, atMin(date, toMin(mt.start)), { exact: true });
+      e.meetingId = mt.id;
+      if (prev) closeMeetingAt(prev, toMin(mt.start));
+      last = mt;
+    });
+    return last;
+  }
+  // 開始時刻が同じで重なっている会議（自動では始めない）
+  function sameStart(state, date, mt) {
+    return overlapsOf(state, date, mt).filter((o) => !o.ended && o.start === mt.start);
+  }
+  // 会議をその時刻で終わったことにする（別の会議に切り替えたとき）
+  function closeMeetingAt(mt, min) {
+    if (!mt || min >= toMin(mt.end)) return;
+    if (min <= toMin(mt.start)) { mt.skip = true; return; }
+    mt.end = fromMin(min); mt.ended = true;
+  }
+  // 会議を削除する：会議と、その会議の記録を消す。同期し直しても戻さない（消した会議を覚えておく）
+  function deleteMeeting(state, date, id) {
+    const d = day(state, date);
+    const mt = d.meetings.find((x) => x.id === id);
+    if (!mt) return;
+    d.removedMeetings = (d.removedMeetings || []).concat([mt.title + "|" + mt.origStart]);
+    d.meetings = d.meetings.filter((x) => x !== mt);
+    d.log = d.log.filter((e) => e.meetingId !== id);
+  }
+  // 会議をいまから始める（プレビューの「▶ いま開始」）
+  function startMeetingNow(state, date, id, now) {
+    const d = state.days[date];
+    const mt = d && d.meetings.find((x) => x.id === id);
     if (!mt) return null;
     const run = findRunning(state);
-    if (run && run.entry.meetingId === mt.id) { mt.started = true; return null; }
-    if (run && run.entry.meetingId) return null;   // 別の会議の計測中は切り替えない
-    if (overlapsOf(state, date, mt).some((o) => !o.ended && toMin(o.start) <= m && m < toMin(o.end))) return null;   // 重なっている会議は自動で選ばない
+    const prev = run && run.entry.meetingId && run.entry.meetingId !== id && d.meetings.find((x) => x.id === run.entry.meetingId);
     mt.started = true;
-    const e = start(state, { id: null, name: mt.title, kind: "meeting", project: mt.project }, atMin(date, toMin(mt.start)), { exact: true });
+    const e = start(state, { id: null, name: mt.title, kind: "meeting", project: mt.project }, now);
     e.meetingId = mt.id;
+    if (prev) closeMeetingAt(prev, minOfDay(e.a));
     return mt;
   }
   // 時間が重なっている会議（出なかった・終日・昼休みは除く）
@@ -265,9 +303,12 @@
     const d = state.days[date];
     const mt = d && d.meetings.find((x) => x.id === id);
     if (!mt) return null;
+    const run = findRunning(state);
+    const prev = run && run.entry.meetingId && run.entry.meetingId !== id && d.meetings.find((x) => x.id === run.entry.meetingId);
     mt.started = true;
     const e = start(state, { id: null, name: mt.title, kind: "meeting", project: mt.project }, atMin(date, toMin(mt.start)), { exact: true });
     e.meetingId = mt.id;
+    if (prev) closeMeetingAt(prev, minOfDay(e.a));   // 別の会議に切り替えたら、前の会議はそこで終わり
     return mt;
   }
   // 会議の計測を止めたとき：会議は「いま」で終わったことにする
@@ -305,17 +346,18 @@
     const m = minOfDay(now);
     return d.meetings.find((x) => !x.skip && !x.ended && !x.allDay && !x.isBreak && toMin(x.start) <= m && m < toMin(x.end)) || null;
   }
-  // 編集画面から会議を別の区分にしたとき：会議は「出なかった」にして、過去の分は記録、これからの分は予約にする
+  // 編集画面から会議を別の区分にしたとき：会議は消して（同期し直しても戻さない）、過去の分は記録、これからの分は予約にする（場所と入口は予約に引き継ぐ）
   function convertMeeting(state, date, id, draft, now) {
     const d = day(state, date);
     const mt = d.meetings.find((x) => x.id === id);
     if (!mt) return;
-    mt.skip = true;
+    const place = { location: mt.location || "", joinUrl: mt.joinUrl || "" };   // 場所とZoomなどの入口は予約に引き継ぐ
+    deleteMeeting(state, date, id);
     const a = toMin(draft.start), b = toMin(draft.end);
     const nm = dateStr(now) === date ? minOfDay(now) : (date < dateStr(now) ? 24 * 60 : 0);
     const t = addTask(state, draft.name, draft.project, draft.kind);
     if (a < nm) d.log.push({ id: uid(), kind: kindOf(draft.kind), taskId: t ? t.id : null, name: draft.name, project: draft.project, a: atMin(date, a), b: atMin(date, Math.min(b, Math.floor(nm))), override: true });
-    if (b > nm) savePlan(state, date, { name: draft.name, kind: draft.kind, project: draft.project, start: fromMin(Math.max(a, Math.ceil(nm / 5) * 5)), end: draft.end });
+    if (b > nm) savePlan(state, date, Object.assign({ name: draft.name, kind: draft.kind, project: draft.project, start: fromMin(Math.max(a, Math.ceil(nm / 5) * 5)), end: draft.end }, place));
     sortLog(d);
   }
   function savePlan(state, date, plan) {
@@ -465,13 +507,13 @@
   }
   // 会議の記録を消したり端を動かしたりしたら、会議の予定も記録に合わせる。
   // 合わせないと、記録のなくなった所に会議の予定がまた出てくる（消した会議が戻って見える）
-  // 記録がすべてなくなったら「出なかった」。計測中なら終わりは変えない
+  // 記録がすべてなくなったら会議も消す。計測中なら終わりは変えない
   function fitMeetingToLog(state, date, meetingId) {
     const d = state.days[date];
     const mt = d && d.meetings.find((x) => x.id === meetingId);
     if (!mt) return;
     const logs = d.log.filter((e) => e.meetingId === meetingId);
-    if (!logs.length) { mt.skip = true; return; }
+    if (!logs.length) { deleteMeeting(state, date, meetingId); return; }   // 記録がすべてなくなったら会議も消す（記録と同じ）
     const a = Math.min(...logs.map((e) => e.a));
     mt.start = fromMin(Math.round(minOfDay(a)));
     if (logs.every((e) => e.b != null)) {
@@ -669,8 +711,9 @@
       const meet = meets.filter((x) => x.a <= c && c < x.b).sort((p, q) => (p.b - p.a) - (q.b - q.a))[0];
       if (hard) label = { type: hard.e.kind, name: hard.e.name, ref: hard.e.id };
       else if (ov) label = { type: kindOf(ov.e.kind), name: ov.e.name, ref: ov.e.id, project: ov.e.project };
-      else if (meet && !meet.m.isBreak) label = { type: "meeting", name: meet.m.title, ref: meet.m.id, project: meet.m.project || "" };
+      // 記録は会議の予定より優先する（会議はOutlookからの予定、記録は自分が計測したもの）
       else if (ex.length) { const x = ex[ex.length - 1]; label = { type: kindOf(x.e.kind), name: x.e.name, ref: x.e.id, project: x.e.project }; }
+      else if (meet && !meet.m.isBreak) label = { type: "meeting", name: meet.m.title, ref: meet.m.id, project: meet.m.project || "" };
       else if (c >= nowMin && plans.some((x) => x.a <= c && c < x.b)) {
         const x = plans.filter((q) => q.a <= c && c < q.b)[0];
         label = { type: "plan", name: x.p.name, ref: x.p.id, kind: x.p.kind, project: x.p.project };
@@ -785,6 +828,7 @@
       if (seenKeys.has(k) || seenKeys.has(k2)) return false;
       seenKeys.add(k); seenKeys.add(k2);
       if (fixedKeys.has(k)) return false;                       // 動かさない会議
+      if ((d.removedMeetings || []).includes(k)) return false;  // 消した会議は戻さない
       return first || toMin(e.start) > nowM;                    // 2回目からは、まだ始まっていない予定だけ
     });
     const used = new Set();
@@ -888,7 +932,7 @@
   function markSent(state, dates) { dates.forEach((date) => { const a = state.archive[date]; if (a) a.sent = a.h; }); }
 
   g.NippoTimer = {
-    MIN, overlapsOf, startMeetingAt, placeLabel, urlInPlace, meetingsSoon, meetingsStarting, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, setLeave, setMeetingTime, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
+    MIN, overlapsOf, startMeetingAt, placeLabel, urlInPlace, meetingsSoon, meetingsStarting, applyOutlook, applyDayEvents, classifyLeave, LEAVE_LABEL, setLeave, deleteMeeting, startMeetingNow, sameStart, setMeetingTime, autoStop, autoPlan, autoMeeting, stopMeeting, currentMeeting, convertMeeting, duePlans, upcomingPlans, startPlan, endMeetingEarly, savePlan, deletePlan, afterEnd, extendOptions, logUnit, floorTs, nearTs, KINDS, KIND_LABEL, kindOf, pad, dateStr, toMin, fromMin, minOfDay, atMin, clock, dur, hours, uid, dateLabel,
     defaults, normalize, day, running, findRunning, start, stop, addTask, sortedTasks, markAway,
     parseConfluenceUrl, joinLabel, meetingOf, workTypes, defaultType, typeOf, meetingKey, typeByKeyword, guessMeetingType, shortType, setEntryType, rememberType, mergeAdjacent, setMeetingType, nippoReport,
     findEntry, updateEntry, setEntryKind, deleteEntry, splitEntry, assignGap, applyEntryTask,
