@@ -455,10 +455,31 @@
     Object.assign(f.entry, patch);
     if (f.entry.b != null && f.entry.b <= f.entry.a) f.entry.b = f.entry.a + MIN;
     sortLog(state.days[f.date]);
+    if (f.entry.meetingId && ("a" in patch || "b" in patch)) fitMeetingToLog(state, f.date, f.entry.meetingId);
   }
   function deleteEntry(state, id) {
     const f = findEntry(state, id);
-    if (f) state.days[f.date].log = state.days[f.date].log.filter((e) => e.id !== id);
+    if (!f) return;
+    state.days[f.date].log = state.days[f.date].log.filter((e) => e.id !== id);
+    if (f.entry.meetingId) fitMeetingToLog(state, f.date, f.entry.meetingId);
+  }
+  // 会議の記録を消したり端を動かしたりしたら、会議の予定も記録に合わせる。
+  // 合わせないと、記録のなくなった所に会議の予定がまた出てくる（消した会議が戻って見える）
+  // 記録がすべてなくなったら「出なかった」。計測中なら終わりは変えない
+  function fitMeetingToLog(state, date, meetingId) {
+    const d = state.days[date];
+    const mt = d && d.meetings.find((x) => x.id === meetingId);
+    if (!mt) return;
+    const logs = d.log.filter((e) => e.meetingId === meetingId);
+    if (!logs.length) { mt.skip = true; return; }
+    const a = Math.min(...logs.map((e) => e.a));
+    mt.start = fromMin(Math.round(minOfDay(a)));
+    if (logs.every((e) => e.b != null)) {
+      const b = Math.max(...logs.map((e) => e.b));
+      mt.end = fromMin(Math.round(minOfDay(b)));
+      mt.ended = true;   // 同期し直しても、もとの時刻に戻さない
+    }
+    mt.started = true;
   }
   function splitEntry(state, id, at, now) {
     const f = findEntry(state, id);
