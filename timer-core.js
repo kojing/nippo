@@ -282,7 +282,7 @@
     const d = day(state, date);
     const mt = d.meetings.find((x) => x.id === id);
     if (!mt) return;
-    if (gone) d.removedMeetings = (d.removedMeetings || []).concat([mt.title + "|" + mt.origStart]);
+    if (gone) d.removedMeetings = (d.removedMeetings || []).concat([mt.title + "|" + mt.origStart], mt.oid ? ["id:" + mt.oid] : []);
     d.meetings = d.meetings.filter((x) => x !== mt);
     d.log = d.log.filter((e) => e.meetingId !== id);
   }
@@ -360,12 +360,12 @@
     const d = day(state, date);
     const mt = d.meetings.find((x) => x.id === id);
     if (!mt) return;
-    const place = { location: mt.location || "", joinUrl: mt.joinUrl || "" };   // 場所とZoomなどの入口は予約に引き継ぐ
+    const place = { location: mt.location || "", joinUrl: mt.joinUrl || "" };   // 場所とZoomなどの入口は、予約にも過ぎた分の記録にも引き継ぐ
     deleteMeeting(state, date, id, true);
     const a = toMin(draft.start), b = toMin(draft.end);
     const nm = dateStr(now) === date ? minOfDay(now) : (date < dateStr(now) ? 24 * 60 : 0);
     const t = addTask(state, draft.name, draft.project, draft.kind);
-    if (a < nm) d.log.push({ id: uid(), kind: kindOf(draft.kind), taskId: t ? t.id : null, name: draft.name, project: draft.project, a: atMin(date, a), b: atMin(date, Math.min(b, Math.floor(nm))), override: true });
+    if (a < nm) d.log.push(Object.assign({ id: uid(), kind: kindOf(draft.kind), taskId: t ? t.id : null, name: draft.name, project: draft.project, a: atMin(date, a), b: atMin(date, Math.min(b, Math.floor(nm))), override: true }, place));   // 過ぎた分の記録にも場所と入口を残す
     if (b > nm) savePlan(state, date, Object.assign({ name: draft.name, kind: draft.kind, project: draft.project, start: fromMin(Math.max(a, Math.ceil(nm / 5) * 5)), end: draft.end }, place));
     sortLog(d);
   }
@@ -548,6 +548,8 @@
     a = nearTs(state, a); b = nearTs(state, b);
     if (b <= a) return;
     const e = { id: uid(), kind: kindOf(task.kind), taskId: task.id || null, name: task.name, project: task.project || "", a, b };
+    if (task.location) e.location = task.location;   // 会議から作った記録は、場所と入口を残す（会議とつながっていなくても）
+    if (task.joinUrl) e.joinUrl = task.joinUrl;
     if (task.meetingId) {   // 会議として記録する（未入力になった過去の会議）
       e.meetingId = task.meetingId;
       const mt = d.meetings.find((x) => x.id === task.meetingId);
@@ -830,54 +832,58 @@
   function mergeMeetings(state, date, events, fromMin, opts) {
     const d = day(state, date);
     const key = (title, start) => title + "|" + start;
+    // 同じ予定かどうか：OutlookのIDがあればIDで（件名や時刻が変わっても同じ予定）、なければ件名＋最初の開始時刻で
+    const idsOf = (m) => [m.oid ? "id:" + m.oid : null, key(m.title, m.origStart)].filter(Boolean);
+    const idsOfEv = (e) => [e.oid ? "id:" + e.oid : null, key(e.title, e.start)].filter(Boolean);
     const valid = events.filter((e) => !e.canceled && !e.allDay && e.start && e.end);
     const first = !d.fetchedAt;
     const nowM = opts && opts.nowMin != null ? opts.nowMin : (fromMin != null ? fromMin : -1);
     const locked = (m) => !!(m.started || m.ended || m.edited) || toMin(m.start) <= nowM;
+    const findBy = (list, e) => { const ks = idsOfEv(e); return (e.oid && list.find((m) => m.oid && m.oid === e.oid)) || list.find((m) => idsOf(m).some((k) => ks.includes(k))); };
     const fixed = d.meetings.filter(locked);
-    const fixedKeys = new Set(fixed.map((m) => key(m.title, m.origStart)));
-    // すでにある会議にも、場所とオンライン会議のURLを入れ直す（時刻は変えない）
+    const fixedKeys = new Set(fixed.flatMap(idsOf));
+    const removed = new Set(d.removedMeetings || []);
+    // すでにある会議にも、場所とオンライン会議のURLを入れ直す（時刻は変えない）。IDがまだなければ覚える
     valid.forEach((e) => {
-      const m = d.meetings.find((x) => key(x.title, x.origStart) === key(e.title, e.start));
+      const m = findBy(d.meetings, e);
       if (!m) return;
+      if (e.oid && !m.oid) m.oid = e.oid;
       if (e.location) m.location = e.location;
       if (/^https:\/\//.test(e.joinUrl || "")) m.joinUrl = e.joinUrl;
     });
     const open = d.meetings.filter((m) => !locked(m));
-    const old = new Map(open.map((m) => [key(m.title, m.origStart), m]));
     const seenKeys = new Set();   // 同じ予定が2回読まれても1つにする
     const incoming = valid.filter((e) => {
-      const k = key(e.title, e.start);
-      const k2 = meetingKey(e.title) + "|" + e.start + "|" + e.end;   // 表記の少し違う同じ予定（全角・回数など）も1つに
-      if (seenKeys.has(k) || seenKeys.has(k2)) return false;
-      seenKeys.add(k); seenKeys.add(k2);
-      if (fixedKeys.has(k)) return false;                       // 動かさない会議
-      if ((d.removedMeetings || []).includes(k)) return false;  // 予約に変えた会議は戻さない
-      return first || toMin(e.start) > nowM;                    // 2回目からは、まだ始まっていない予定だけ
+      const ks = idsOfEv(e).concat([meetingKey(e.title) + "|" + e.start + "|" + e.end]);   // 表記の少し違う同じ予定（全角・回数など）も1つに
+      if (ks.some((k) => seenKeys.has(k))) return false;
+      ks.forEach((k) => seenKeys.add(k));
+      if (idsOfEv(e).some((k) => fixedKeys.has(k))) return false;   // 動かさない会議
+      if (idsOfEv(e).some((k) => removed.has(k))) return false;     // 予約に変えた会議は戻さない
+      return first || toMin(e.start) > nowM;                        // 2回目からは、まだ始まっていない予定だけ
     });
     const used = new Set();
     let added = 0, changed = 0;
     const next = incoming.map((e) => {
-      const prev = old.get(key(e.title, e.start));
+      const prev = findBy(open.filter((m) => !used.has(m)), e);
       const m = {
-        id: uid(), title: e.title, start: e.start, end: e.end, origStart: e.start, origEnd: e.end, isBreak: !!e.isBreak,
+        id: uid(), oid: e.oid || "", title: e.title, start: e.start, end: e.end, origStart: e.start, origEnd: e.end, isBreak: !!e.isBreak,
         location: e.location || "", joinUrl: /^https:\/\//.test(e.joinUrl || "") ? e.joinUrl : "",
         project: guessMeetingType(state, e.title), category: e.category || "", skip: false
       };
       if (!prev) { added++; return m; }
       used.add(prev);
-      if (prev.origEnd && prev.origEnd !== e.end) changed++;
-      // 「出なかった」の印と通知済みの印は引き継ぐ
+      if ((prev.origEnd && prev.origEnd !== e.end) || prev.origStart !== e.start || prev.title !== e.title) changed++;
+      // 通知済みの印などは引き継ぐ
       return Object.assign(m, { id: prev.id, skip: prev.skip, soonNotified: prev.soonNotified, nowNotified: prev.nowNotified });
     });
     // なくなった会議（まだ始まっていないもの）を消すのは、読めた予定が確かなとき（自分の予定表から読めたとき）だけ。
     // 画面から読んだときや、1件も読めなかったときは消さない（読み損ないで会議が消えて、自動で始まらなくなるのを防ぐ）
     const missing = open.filter((m) => !used.has(m));
     const keepMissing = (opts && opts.keepMissing) || (!valid.length && missing.length > 0);
-    const removed = keepMissing ? 0 : missing.length;
+    const removedN = keepMissing ? 0 : missing.length;
     d.meetings = fixed.concat(next, keepMissing ? missing : []).sort((a, b) => toMin(a.start) - toMin(b.start));
     d.fetchedAt = Date.now();
-    return { added, changed, removed, incremental: !first };
+    return { added, changed, removed: removedN, incremental: !first };
   }
 
   // 会議の時刻を自分で直す（タイムラインの端のドラッグ）。直した会議は、同期し直しても動かさない。

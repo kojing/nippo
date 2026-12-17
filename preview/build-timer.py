@@ -22,7 +22,6 @@ out = f"""<!doctype html>
 {body}
 <script>{r(X, "timer-core.js")}</script>
 <script>{r(HERE, "timer-demo-env.js")}</script>
-<script>{r(X, "offscreen.js")}</script>
 <script>{r(X, "timer.js")}</script>
 <script>{r(HERE, "timer-demo-tools.js")}</script>
 </body></html>

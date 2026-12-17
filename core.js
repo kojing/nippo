@@ -162,8 +162,10 @@
       // オンライン会議（Zoom・Teams）の入口：会議の情報・場所・本文の先頭から探す
       const om = g(v, "onlineMeeting", "OnlineMeeting");
       const joinUrl = findJoinUrl([g(om, "joinUrl", "JoinUrl"), g(v, "onlineMeetingUrl", "OnlineMeetingUrl"), loc, g(v, "bodyPreview", "BodyPreview")]);
+      // 予定ごとのID（繰り返しの予定は回ごとに違う）。件名や時刻が変わっても同じ予定とわかるように使う
+      const oid = String(g(v, "iCalUId", "ICalUId") || g(v, "id", "Id") || "");
       out.push({
-        date, title, allDay, start: allDay ? "" : hm(s), end: allDay ? "" : (e >= dayEnd ? "24:00" : hm(e)),
+        oid, date, title, allDay, start: allDay ? "" : hm(s), end: allDay ? "" : (e >= dayEnd ? "24:00" : hm(e)),
         minutes: allDay ? 0 : Math.round((e - s) / 60000), location: loc, organizer: org, joinUrl,
         canceled: !!g(v, "isCancelled", "IsCancelled"), showAs: String(g(v, "showAs", "ShowAs") || ""), raw: title
       });
@@ -183,8 +185,8 @@
     const [y, m, d] = date.split("-").map(Number);
     const from = new Date(y, m - 1, d).toISOString(), to = new Date(y, m - 1, d + 1).toISOString();
     return api === "graph"
-      ? "https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=" + from + "&endDateTime=" + to + "&$top=200&$select=subject,start,end,isAllDay,isCancelled,showAs,organizer,location,responseStatus,onlineMeeting,onlineMeetingUrl,bodyPreview"
-      : "https://outlook.office.com/api/v2.0/me/calendarview?startDateTime=" + from + "&endDateTime=" + to + "&$top=200&$select=Subject,Start,End,IsAllDay,IsCancelled,ShowAs,Organizer,Location,ResponseStatus,OnlineMeetingUrl,BodyPreview";
+      ? "https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=" + from + "&endDateTime=" + to + "&$top=200&$select=subject,start,end,isAllDay,isCancelled,showAs,organizer,location,responseStatus,onlineMeeting,onlineMeetingUrl,bodyPreview,iCalUId"
+      : "https://outlook.office.com/api/v2.0/me/calendarview?startDateTime=" + from + "&endDateTime=" + to + "&$top=200&$select=Subject,Start,End,IsAllDay,IsCancelled,ShowAs,Organizer,Location,ResponseStatus,OnlineMeetingUrl,BodyPreview,iCalUId";
   }
 
   // ---------- 日付 ----------

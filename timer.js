@@ -531,7 +531,7 @@
     };
     const dd = T.day(S, today());
     if (dd.leave && dd.leave.kind === "full" && !segs.length) vt.append(el("div", { class: "vt-empty", text: "お休み（" + dd.leave.title + "）" }));
-    else if (!isFuture() && !segs.some((x) => !x.future && x.type !== "free")) vt.append(el("div", { class: "vt-empty", text: "まだ記録がありません" }));
+    // 記録がないときも文字は出さない
   }
 
   // 予約の枠の上下の端をドラッグして時刻を変える
@@ -819,7 +819,7 @@
           : { name: "", kind: "work", project: T.defaultType(S), start: T.fromMin(c.a), end: T.fromMin(c.b) },
         save: (s, dr) => {
           const t = T.addTask(s, dr.name, dr.project, dr.kind); T.rememberType(s, t, dr.project);
-          T.assignGap(s, date, T.atMin(date, T.toMin(dr.start)), T.atMin(date, T.toMin(dr.end)), Object.assign({}, t, { kind: dr.kind, project: dr.project }, gm && T.kindOf(dr.kind) === "meeting" ? { meetingId: gm.id } : {}));
+          T.assignGap(s, date, T.atMin(date, T.toMin(dr.start)), T.atMin(date, T.toMin(dr.end)), Object.assign({}, t, { kind: dr.kind, project: dr.project }, gm ? (T.kindOf(dr.kind) === "meeting" ? { meetingId: gm.id } : { location: gm.location || "", joinUrl: gm.joinUrl || "" }) : {}));   // 会議として記録しないときも、場所と入口は残す
         },
         remove: { label: "離席にする", run: (s, dr) => T.assignGap(s, date, T.atMin(date, T.toMin(dr.start)), T.atMin(date, T.toMin(dr.end)), { id: null, name: "離席", kind: "away" }) }
       };
@@ -1025,8 +1025,7 @@
   // ---------- 設定 ----------
   $("hSettings").onclick = () => { $("settingsCard").hidden = !$("settingsCard").hidden; $("hSettings").classList.toggle("on", !$("settingsCard").hidden); $("hSettings").classList.toggle("on", !$("settingsCard").hidden); render(); if (!$("settingsCard").hidden) $("settingsCard").scrollIntoView({ behavior: "smooth" }); };
   const SET = { sEvery: "outlookEvery", sStart: "start", sEnd: "end", sLunchS: "lunchStart", sLunchE: "lunchEnd", sRound: "roundMin", sLogRound: "logRoundMin", sWorkCats: "workCats", sTypes: "workTypes", sLeaveFull: "leaveFull", sLeaveAm: "leaveAm", sLeavePm: "leavePm", sReport: "reportPageId", sView: "viewPageId" };
-  const CHK = { sLunch: "lunch", sAuto: "autoOutlook", sChime: "endChime" };
-  $("chimeTry").onclick = () => window.NippoChime && window.NippoChime(0.5);
+  const CHK = { sLunch: "lunch", sAuto: "autoOutlook" };
   async function renderArchive() {
     const pend = Object.values(T.pendingByMonth(S)).reduce((n, m) => n + Object.keys(m).length, 0);
     const local = Object.keys(S.days).length;

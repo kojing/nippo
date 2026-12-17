@@ -1,4 +1,4 @@
-/* 業務カウントダウン：バッジ・通知・会議の自動開始・Outlookの同期・保管 */
+/* 業務カウントダウン：バッジ・会議の自動開始・Outlookの同期・保管（通知はしない） */
 self.window = self;   // 日報アシスタントの共通コードは window を前提にしている
 importScripts("core.js", "nippo-adapter.js", "confluence.js", "sync.js", "env-chrome.js", "timer-core.js", "timer-sync.js");
 const T = self.NippoTimer;
@@ -81,14 +81,8 @@ async function refresh(s) {
   // 終業時刻・会議の開始で今の作業を止め、会議は自動で計測を始める（どちらも通知はしない）
   const cut = T.autoStop(s, now);
   const met = T.autoMeeting(s, now);
-  // 終業時刻になったら知らせてチャイムを鳴らす（その日1回。終業時刻を延ばしたら、延ばした時刻でもう一度）
-  const td = T.dateStr(now), tday = s.days[td];
-  const endAt = tday && !(tday.leave && tday.leave.kind === "full") ? T.atMin(td, T.toMin(tday.end)) : null;
-  const endNow = endAt != null && now >= endAt && now < endAt + 10 * T.MIN && tday.endNotified !== tday.end;
-  if (endNow) tday.endNotified = tday.end;
-  if (cut || met || endNow) {
+  if (cut || met) {
     await save(s);   // 保存すると onChanged でもう一度 refresh が呼ばれる（バッジはそこで直す）
-    if (endNow) { notify("end", "終業時刻です（" + tday.end + "）", "", []); if (s.settings.endChime !== false) chime(); }
     return;
   }
   const date = T.dateStr(now);
@@ -106,31 +100,8 @@ async function refresh(s) {
   }
 }
 
-// 終業のチャイム：見えないページ（offscreen）を開いて鳴らす
-async function chime() {
-  try {
-    const has = chrome.offscreen.hasDocument ? await chrome.offscreen.hasDocument() : false;
-    if (!has) await chrome.offscreen.createDocument({ url: "offscreen.html", reasons: ["AUDIO_PLAYBACK"], justification: "終業時刻のチャイム" });
-    await chrome.runtime.sendMessage({ type: "chime", volume: 0.5 });
-    await chrome.offscreen.closeDocument().catch(() => {});
-  } catch (e) { console.warn("チャイムを鳴らせませんでした", e); }
-}
-
-function notify(id, title, message, buttons) {
-  chrome.notifications.create(id, {
-    type: "basic", iconUrl: "icon128.png", title, message, priority: 2, requireInteraction: true,
-    buttons: (buttons || []).map((t) => ({ title: t }))
-  }, () => void chrome.runtime.lastError);
-}
-
 chrome.alarms.onAlarm.addListener((a) => a.name === "archive" ? archive() : a.name === "outlook" ? outlookSync() : refresh());
 chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch[KEY]) refresh(T.normalize(ch[KEY].newValue)); });
-
-chrome.notifications.onClicked.addListener(async (id) => {
-  chrome.notifications.clear(id);
-  const [w] = await chrome.windows.getAll({ windowTypes: ["normal"] });
-  if (w) chrome.sidePanel.open({ windowId: w.id }).catch(() => {});
-});
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg && msg.type === "archive") { archive(true).then(() => reply(true)); return true; }
