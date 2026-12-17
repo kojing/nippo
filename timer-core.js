@@ -91,16 +91,14 @@
   }
 
   // ---------- 操作 ----------
-  // ログの時刻は丸める（既定5分）。開始は切り捨て（10:32→10:30）。止めるだけのときは分で切り捨て
+  // ログの時刻は丸める（既定5分）。開始も止めたときも、同じ単位で切り捨て（10:33→10:30）
   function logUnit(state) { return Math.max(1, +state.settings.logRoundMin || 5) * MIN; }
   function floorTs(state, t) { const u = logUnit(state); return Math.floor(t / u) * u; }
   function nearTs(state, t) { const u = logUnit(state); return Math.round(t / u) * u; }
   function stop(state, now, at) {
     const r = findRunning(state);
     if (!r) return null;
-    // 止めるだけのときは分で切り捨て（5分などで切り捨てると、止めてから「いま」までが未入力として残るため）。
-    // 次の作業を始めたときは、次の開始（丸めの単位で切り捨て）で終わる（at が渡る）
-    let b = at != null ? at : Math.floor(now / MIN) * MIN;
+    let b = at != null ? at : floorTs(state, now);   // 止めた時刻は丸めの単位で切り捨て（開始・会議を止めたとき・次を始めたときと同じ単位）
     if (at == null && b <= r.entry.a) b = Math.max(r.entry.a + MIN, now);   // 1単位に満たないときは、いまで止める（未来の時刻にしない）
     r.entry.b = b;
     if (r.entry.b - r.entry.a < MIN) state.days[r.date].log = state.days[r.date].log.filter((e) => e !== r.entry);
@@ -285,7 +283,7 @@
       if (r.entry.meetingId) endMeetingEarly(state, now, minOfDay(at));
     } else if (r.entry.meetingId) {
       // 切り捨てる（いまより後ろにすると、そのあいだ「会議中」のままになるため）。次に始める作業の開始とも同じ時刻になる
-      at = Math.floor(now / MIN) * MIN;   // 止めるだけなので分で切り捨て（作業と同じ）
+      at = floorTs(state, now);   // 丸めの単位で切り捨て（作業と同じ）
       if (at <= r.entry.a) at = Math.max(r.entry.a + MIN, now);   // 1単位に満たないときは、いまで止める（作業と同じ）
       const mt = endMeetingEarly(state, now, minOfDay(at));
       if (mt && !mt.skip) at = Math.min(at, atMin(r.date, toMin(mt.end)));
