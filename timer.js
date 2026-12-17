@@ -455,6 +455,12 @@
       // カーソルを乗せている記録・予約は、Delete / Backspace で消せる
       const del = f ? { kind: "entry", id: f.entry.id } : x.type === "plan" && x.ref ? { kind: "plan", id: x.ref } : null;
       if (del) { blk.onpointerenter = () => { hoverDel = del; }; blk.onpointerleave = () => { if (hoverDel === del) hoverDel = null; }; }
+      // 会議も端をつまんで時刻を直せる（直した会議は、Outlookと同期し直しても動かさない）
+      if (x.type === "meeting" && !live) {
+        const mt = (T.day(S, vdate).meetings || []).find((q) => q.id === x.ref);
+        if (mt && Math.abs(T.toMin(mt.start) - x.a) < 1) blk.append(meetingHandle("a", mt, blk, vdate));
+        if (mt && Math.abs(T.toMin(mt.end) - x.b) < 1) blk.append(meetingHandle("b", mt, blk, vdate));
+      }
       if (x.type === "plan") {
         const p = (T.day(S, today()).plans || []).find((q) => q.id === x.ref);
         if (p && (Math.abs(T.toMin(p.start) - x.a) < 1 || isLatePlan(x))) blk.append(planHandle("a", p, blk, x.a));   // 時間を過ぎた予約も上の端をつまめる
@@ -570,6 +576,44 @@
         setTimeout(() => { drag = null; render(); }, 0);
         if (!moved || m === startMin) return;
         mut((s) => { const q = (T.day(s, date).plans || []).find((z) => z.id === p.id); if (q) q[edge === "a" ? "start" : "end"] = T.fromMin(m); });
+      };
+      hd.addEventListener("pointermove", move);
+      hd.addEventListener("pointerup", up);
+      hd.addEventListener("pointercancel", up);
+    });
+    return hd;
+  }
+  // 会議の枠の上下の端をドラッグして時刻を変える（会議の記録の端も一緒に動く）
+  function meetingHandle(edge, mt, blk, date) {
+    const hd = el("div", { class: "vt-h vt-h-" + edge, title: "ドラッグで時刻を変える" });
+    const tip = el("div", { class: "vt-tip", hidden: "" });
+    hd.append(tip);
+    hd.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      hd.setPointerCapture(ev.pointerId);
+      const startMin = T.toMin(edge === "a" ? mt.start : mt.end), other = T.toMin(edge === "a" ? mt.end : mt.start);
+      const minM = edge === "a" ? 0 : other + snap(), maxM = edge === "a" ? other - snap() : 24 * 60 - 5;
+      drag = { moved: false, y0: ev.clientY, m: startMin };
+      tip.hidden = false; tip.textContent = T.fromMin(startMin);
+      blk.classList.add("dragging");
+      const topPx = parseFloat(blk.style.top), hPx = parseFloat(blk.style.height);
+      const move = (mv) => {
+        const m = Math.max(minM, Math.min(maxM, Math.round((startMin + (mv.clientY - drag.y0) / PX) / snap()) * snap()));
+        if (Math.abs(mv.clientY - drag.y0) > 3) drag.moved = true;
+        drag.m = m;
+        const d = (m - startMin) * PX;
+        if (edge === "a") { blk.style.top = (topPx + d) + "px"; blk.style.height = Math.max(2, hPx - d) + "px"; }
+        else blk.style.height = Math.max(2, hPx + d) + "px";
+        tip.textContent = T.fromMin(m);
+      };
+      const up = () => {
+        hd.removeEventListener("pointermove", move);
+        hd.removeEventListener("pointerup", up);
+        hd.removeEventListener("pointercancel", up);
+        const moved = drag.moved, m = drag.m;
+        setTimeout(() => { drag = null; render(); }, 0);
+        if (!moved || m === startMin) return;
+        mut((s) => T.setMeetingTime(s, date, mt.id, edge, m));
       };
       hd.addEventListener("pointermove", move);
       hd.addEventListener("pointerup", up);
