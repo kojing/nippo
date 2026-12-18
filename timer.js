@@ -624,7 +624,7 @@
       hd.setPointerCapture(ev.pointerId);
       const e = f.entry, date = f.date, liveEnd = edge === "b" && e.b == null;
       const startMin = edge === "a" ? T.minOfDay(e.a) : liveEnd ? sm.r.nowMin : T.minOfDay(e.b);
-      // くっついている前後の記録も一緒に動かす
+      // くっついている前後の記録：押し込むときは一緒に動かす（離れる向きなら動かさず、間が空く）
       const log = S.days[date].log;
       const neighbor = liveEnd ? null : log.find((o) => o !== e && (edge === "a" ? o.b != null && Math.abs(o.b - e.a) < T.MIN / 2 : Math.abs(o.a - e.b) < T.MIN / 2));
       const other = edge === "a" ? T.minOfDay(e.b == null ? env.now() : e.b) : T.minOfDay(e.a);
@@ -655,11 +655,14 @@
         const d = (m - startMin) * PX;
         if (edge === "a") { blk.style.top = (topPx + d) + "px"; blk.style.height = Math.max(2, hPx - d) + "px"; }
         else blk.style.height = Math.max(2, hPx + d) + "px";
+        // くっついている記録は、そちらへ押し込むときだけ一緒に動く。離れる向きに動かしたら、そのまま（間が空く）
+        const follow = neighbor && (edge === "a" ? m < startMin : m > startMin);
         if (nb) {
-          if (edge === "a") nb.style.height = Math.max(2, nH + d) + "px";
-          else { nb.style.top = (nTop + d) + "px"; nb.style.height = Math.max(2, nH - d) + "px"; }
+          const dd = follow ? d : 0;
+          if (edge === "a") nb.style.height = Math.max(2, nH + dd) + "px";
+          else { nb.style.top = (nTop + dd) + "px"; nb.style.height = Math.max(2, nH - dd) + "px"; }
         }
-        tip.textContent = T.fromMin(m) + (neighbor ? "（" + neighbor.name + "も）" : "");
+        tip.textContent = T.fromMin(m) + (follow ? "（" + neighbor.name + "も）" : "");
       };
       const up = () => {
         hd.removeEventListener("pointermove", move);
@@ -672,7 +675,7 @@
         if (liveEnd) { if (at < env.now() - T.MIN / 2) mut((s) => T.stopMeeting(s, env.now(), at)); return; }
         mut((s) => {
           T.updateEntry(s, e.id, edge === "a" ? { a: at } : { b: at });
-          if (neighbor) T.updateEntry(s, neighbor.id, edge === "a" ? { b: at } : { a: at });
+          if (neighbor && (edge === "a" ? m < startMin : m > startMin)) T.updateEntry(s, neighbor.id, edge === "a" ? { b: at } : { a: at });   // 押し込んだときだけ
         });
       };
       hd.addEventListener("pointermove", move);
