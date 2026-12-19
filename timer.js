@@ -108,12 +108,12 @@
   function recentPool(kind, q, limit) {
     const nowTs = env.now(), since = T.dateStr(nowTs - 14 * 864e5);
     const byName = new Map(S.tasks.map((t) => [t.name, t]));
-    const recent = new Map();   // 名前＋区分 → { name, kind, project, last }（同じ名前でも区分が違えば別の候補）
+    const recent = new Map();   // 名前 → { name, kind, project, last }（区分は最後に使ったもの）
     const hidden = S.hiddenCands || {};   // ×で消した名前と、その時刻（それより後にまた使えば出てくる）
     const note = (name, kind, project, at) => {
       if (!name || (hidden[name] && hidden[name] >= at)) return;
-      const k = name + "|" + kind, r = recent.get(k);
-      if (!r || at > r.last) recent.set(k, { name, kind, project: project || "", last: at });
+      const r = recent.get(name);
+      if (!r || at > r.last) recent.set(name, { name, kind, project: project || "", last: at });
     };
     Object.keys(S.days).filter((dt) => dt >= since).forEach((dt) => {
       const dd = S.days[dt];
@@ -133,13 +133,13 @@
   function options() {
     const q = pick.value.trim().toLowerCase();
     const sm = T.summary(S, today(), env.now());
-    const spent = new Map();   // 名前＋区分ごとの今日の時間
-    sm.items.forEach((x) => { const k = x.name + "|" + x.kind; spent.set(k, (spent.get(k) || 0) + x.minutes); });
+    const spent = new Map();   // 名前ごとの今日の時間
+    sm.items.forEach((x) => spent.set(x.name, (spent.get(x.name) || 0) + x.minutes));
     const run = T.findRunning(S);
     const pool = recentPool(pickKind, q);
     const opts = pool.filter((t) => !q || t.name.toLowerCase().includes(q))
-      .map((t) => ({ t, spent: spent.get(t.name + "|" + t.kind) || 0, on: !!(run && run.entry.name === t.name && T.kindOf(run.entry.kind) === t.kind) }));
-    // 同じ名前があっても、区分を選んで始められる行を出す（同じ区分の候補があるときは出さない）
+      .map((t) => ({ t, spent: spent.get(t.name) || 0, on: !!(run && run.entry.name === t.name && T.kindOf(run.entry.kind) === t.kind) }));
+    // 同じ名前があっても、区分を選んで始められる行を出す（別の区分で始めると、その名前の区分を上書きする）
     const same = opts.filter((o) => o.t.name.toLowerCase() === q);
     if (q && !same.length && !S.tasks.some((t) => t.name.toLowerCase() === q && (!pickKind || t.kind === pickKind))) opts.unshift({ create: pick.value.trim(), kind: pickKind });
     else if (q && (pickKind ? !same.some((o) => o.t.kind === pickKind) : true)) opts.push({ create: pick.value.trim(), kind: pickKind });
@@ -189,8 +189,8 @@
   function closeList() { list.hidden = true; armed = null; pickKind = ""; pick.setAttribute("aria-expanded", "false"); }
   function choose(o) {
     if (o.plan) beginPlan(o.plan.id);
-    // 区分を選んで始めたら、その区分のまま（同じ名前で前と違う区分でも、予測の区分に変えない）
-    else if (o.create) beginTask((s) => { const t = T.addTask(s, o.create, "", o.kind || "work"); return o.kind ? Object.assign({}, t, { kind: T.kindOf(o.kind) }) : t; });
+    // 区分を選んで始めたら、その区分で始め、その名前の区分も上書きする（次からはその区分で出る）
+    else if (o.create) beginTask((s) => { const t = T.addTask(s, o.create, "", o.kind || "work"); if (t && o.kind) t.kind = T.kindOf(o.kind); return t; });
     else if (!o.on) beginTask((s) => { const t = T.addTask(s, o.t.name, o.t.project, o.t.kind); return Object.assign({}, t, { kind: o.t.kind, project: t.project }); });
     pick.value = ""; hi = 0; closeList(); pick.blur();
   }
