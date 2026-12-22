@@ -36,7 +36,9 @@
       if (!t) throw new Error("日報アシスタントのオプションでConfluenceのURLとページIDを設定してください");
       const ok = await chrome.permissions.request({ origins: [new URL(t.base).origin + "/*"] });
       if (!ok) throw new Error("Confluenceへのアクセスが許可されませんでした");
-      await chrome.runtime.sendMessage({ type: "archive" });
+      const r = await chrome.runtime.sendMessage({ type: "archive" });
+      if (!r || !r.ok) throw new Error("送れませんでした：" + ((r && r.error) || "バックグラウンドから返事がありません（拡張を読み込み直してください）"));
+      return r;
     },
     openUrl: (url) => chrome.tabs.create({ url }),
     // 接続を確認（クリックの中で呼ぶ）：アクセス許可を求め、ログイン中のユーザーとページを読んでみる

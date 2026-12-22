@@ -48,8 +48,9 @@ chrome.runtime.onStartup.addListener(setup);
 
 // 終わった日をまとめ、14日より前の細かい記録を消し、まとめをConfluenceに送る
 let archiving = false;
+// 戻り値：{ ok, sent, reason?, error? }（「いま送る」で結果を画面に出すため）
 async function archive(force) {
-  if (archiving) return;
+  if (archiving) return { ok: false, reason: "busy", error: "いま送っているところです。少し待ってからもう一度押してください" };
   archiving = true;
   try {
     let s = await load();
@@ -57,9 +58,10 @@ async function archive(force) {
     await save(s);
     const ns = (await chrome.storage.local.get("settings")).settings;
     const t = self.NippoTimerSync.target(ns, s.settings);
+    if (!t) return { ok: false, reason: "target", error: "送り先が未設定です（ConfluenceのURLと保存先ページのIDを入れてください）" };
     const today = T.todayPending(s, Date.now(), force);   // 今日の途中の分も、変わっていれば送る
-    if (!t || (!Object.keys(T.pendingByMonth(s)).length && !today)) return;
-    if (!(await chrome.permissions.contains({ origins: [new URL(t.base).origin + "/*"] }))) return;
+    if (!Object.keys(T.pendingByMonth(s)).length && !today) return { ok: true, sent: 0, reason: "nothing" };
+    if (!(await chrome.permissions.contains({ origins: [new URL(t.base).origin + "/*"] }))) return { ok: false, reason: "permission", error: "Confluenceへのアクセスが許可されていません（「接続を確認」を押して許可してください）" };
     const copy = JSON.parse(JSON.stringify(s));
     const r = await self.NippoTimerSync.push(copy, t, { today });
     s = await load();                    // 送っている間の変更を消さない
@@ -68,10 +70,13 @@ async function archive(force) {
     s.lastPush = Date.now(); s.pushError = "";
     T.housekeep(s, Date.now());
     await save(s);
+    return { ok: true, sent: r.sent || 0 };
   } catch (e) {
     const s = await load();
     s.pushError = e.message || String(e);
     await save(s);
+    console.warn("Confluenceに送れませんでした", e);
+    return { ok: false, reason: "error", error: s.pushError };
   } finally { archiving = false; }
 }
 
@@ -104,7 +109,7 @@ chrome.alarms.onAlarm.addListener((a) => a.name === "archive" ? archive() : a.na
 chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch[KEY]) refresh(T.normalize(ch[KEY].newValue)); });
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (msg && msg.type === "archive") { archive(true).then(() => reply(true)); return true; }
+  if (msg && msg.type === "archive") { archive(true).then((r) => reply(r), (e) => reply({ ok: false, error: e.message || String(e) })); return true; }
   if (msg && msg.type === "openPanel") {
     chrome.sidePanel.open({ windowId: msg.windowId }).then(() => reply(true), () => reply(false));
     return true;

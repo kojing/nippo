@@ -1064,9 +1064,10 @@
     const b = $("arcPush");
     b.textContent = "送っています…";
     try {
-      await env.pushNow(await env.target(S));
+      const r = await env.pushNow(await env.target(S));
       b.textContent = "送りました";
-      $("arcStatus").textContent = "送りました（今日の分は途中まで。送るたびに上書きし、翌日に確定した分で置き換わります）";
+      $("arcStatus").textContent = r && r.reason === "nothing" ? "送るものはありません（前回から変わっていません）"
+        : "送りました（" + ((r && r.sent) || 0) + "日分。今日の分は途中まで。送るたびに上書きし、翌日に確定した分で置き換わります）";
     } catch (e) { b.textContent = "いま送る"; $("arcStatus").textContent = e.message; return; }
     setTimeout(() => { b.textContent = "いま送る"; }, 1500);
   };
