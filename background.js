@@ -47,38 +47,8 @@ chrome.runtime.onInstalled.addListener(setup);
 chrome.runtime.onStartup.addListener(setup);
 
 // 終わった日をまとめ、14日より前の細かい記録を消し、まとめをConfluenceに送る
-let archiving = false;
-// 戻り値：{ ok, sent, reason?, error? }（「いま送る」で結果を画面に出すため）
-async function archive(force) {
-  if (archiving) return { ok: false, reason: "busy", error: "いま送っているところです。少し待ってからもう一度押してください" };
-  archiving = true;
-  try {
-    let s = await load();
-    T.housekeep(s, Date.now());
-    await save(s);
-    const ns = (await chrome.storage.local.get("settings")).settings;
-    const t = self.NippoTimerSync.target(ns, s.settings);
-    if (!t) return { ok: false, reason: "target", error: "送り先が未設定です（ConfluenceのURLと保存先ページのIDを入れてください）" };
-    const today = T.todayPending(s, Date.now(), force);   // 今日の途中の分も、変わっていれば送る
-    if (!Object.keys(T.pendingByMonth(s)).length && !today) return { ok: true, sent: 0, reason: "nothing" };
-    if (!(await chrome.permissions.contains({ origins: [new URL(t.base).origin + "/*"] }))) return { ok: false, reason: "permission", error: "Confluenceへのアクセスが許可されていません（「接続を確認」を押して許可してください）" };
-    const copy = JSON.parse(JSON.stringify(s));
-    const r = await self.NippoTimerSync.push(copy, t, { today });
-    s = await load();                    // 送っている間の変更を消さない
-    T.markSent(s, r.dates || []);
-    if (r.today) s.todayPush = r.today;
-    s.lastPush = Date.now(); s.pushError = "";
-    T.housekeep(s, Date.now());
-    await save(s);
-    return { ok: true, sent: r.sent || 0 };
-  } catch (e) {
-    const s = await load();
-    s.pushError = e.message || String(e);
-    await save(s);
-    console.warn("Confluenceに送れませんでした", e);
-    return { ok: false, reason: "error", error: s.pushError };
-  } finally { archiving = false; }
-}
+// 送る処理は timer-sync.js（パネルからも同じ処理で送れる）
+const archive = (force) => self.NippoTimerSync.archive(force);
 
 async function refresh(s) {
   s = s || await load();

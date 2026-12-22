@@ -36,8 +36,11 @@
       if (!t) throw new Error("日報アシスタントのオプションでConfluenceのURLとページIDを設定してください");
       const ok = await chrome.permissions.request({ origins: [new URL(t.base).origin + "/*"] });
       if (!ok) throw new Error("Confluenceへのアクセスが許可されませんでした");
-      const r = await chrome.runtime.sendMessage({ type: "archive" });
-      if (!r || !r.ok) throw new Error("送れませんでした：" + ((r && r.error) || "バックグラウンドから返事がありません（拡張を読み込み直してください）"));
+      // ふだんはバックグラウンドに頼む。返事がないとき（バックグラウンドが止まっているとき）は、パネルで直接送る
+      let r = null;
+      try { r = await chrome.runtime.sendMessage({ type: "archive" }); } catch (e) { r = null; }
+      if (!r) r = await window.NippoTimerSync.archive(true);
+      if (!r || !r.ok) throw new Error("送れませんでした：" + ((r && r.error) || "理由がわかりません"));
       return r;
     },
     openUrl: (url) => chrome.tabs.create({ url }),
