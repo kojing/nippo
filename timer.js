@@ -712,6 +712,13 @@
     if (sheetCtx) closeSheet();
     showUndo(label + " を消しました", () => mut((s) => { Object.keys(s).forEach((k) => delete s[k]); Object.assign(s, JSON.parse(snap)); }));
   });
+  // 欠席にする（元に戻すを出す）
+  function absentNow(md) {
+    const snap = JSON.stringify(S), name = md.draft && md.draft.name ? md.draft.name : "会議";
+    mut((s) => md.absent(s));
+    closeSheet();
+    showUndo(name + " を欠席にしました", () => mut((s) => { Object.keys(s).forEach((k) => delete s[k]); Object.assign(s, JSON.parse(snap)); }));
+  }
   function showUndo(text, undo) {
     let box = $("undoToast");
     if (!box) { box = el("div", { id: "undoToast", class: "undo-toast", role: "status" }); document.body.append(box); }
@@ -812,6 +819,8 @@
           if (T.typeOf(s, mm.project) !== dr.project) T.setMeetingType(s, date, m.id, dr.project);
         },
         remove: { label: "削除", run: (s) => T.deleteMeeting(s, date, m.id) },   // まだ始まっていない会議は、同期し直すと戻る（予約と同じ）
+        // 欠席：会議を出さないようにして、同期し直しても戻さない（削除は、まだ始まっていなければ同期で戻る）。記録のある会議には出さない
+        absent: !S.days[date].log.some((e) => e.meetingId === m.id) ? (s) => T.deleteMeeting(s, date, m.id, true) : null,
         startNow: isToday && !m.ended && !(T.findRunning(S) && T.findRunning(S).entry.meetingId === m.id) && T.toMin(m.start) <= T.minOfDay(now) && T.minOfDay(now) < T.toMin(m.end) ? () => mut((s) => T.startMeetingNow(s, date, m.id, env.now())) : null,
         stop: inProgress && T.findRunning(S) && T.findRunning(S).entry.meetingId === m.id ? (s) => T.stopMeeting(s, env.now()) : null,   // 計測中の会議だけ止められる
         note: "同じ会議（定例の別の回も）は、次から同じ業務の種類になります",
@@ -823,6 +832,7 @@
       // 計測していない過去の会議：最初から会議の名前・区分で、保存すると会議として記録する
       const gm = c.mref && d.meetings.find((x) => x.id === c.mref);
       return {
+        absent: gm ? (s) => T.deleteMeeting(s, date, gm.id, true) : null,   // 出なかった会議：名前を消して、同期し直しても戻さない
         status: gm ? "未入力（会議：" + gm.title + "）" : "未入力",
         draft: gm ? { name: gm.title, kind: "meeting", project: T.typeOf(S, gm.project), start: T.fromMin(c.a), end: T.fromMin(c.b) }
           : { name: "", kind: "work", project: T.defaultType(S), start: T.fromMin(c.a), end: T.fromMin(c.b) },
@@ -860,7 +870,9 @@
       // 重なっている会議（見るだけ。出る・出ないの選択はしない）
       md.overlaps && md.overlaps.length ? el("div", { class: "overlaps" }, [el("span", { class: "muted", text: "重なっている会議" })].concat(md.overlaps.map((o) => el("div", { class: "ov-row" }, [
         el("span", { text: o.start + "–" + o.end + "　" + o.title })])))) : null,
-      md.stop || md.startNow ? el("div", { class: "row-end" }, [el("span"), el("div", { class: "row-actions" }, [
+      md.stop || md.startNow || md.absent ? el("div", { class: "row-end" }, [
+        md.absent ? el("button", { type: "button", text: "欠席", title: "この会議を出さない（同期し直しても戻りません）", onclick: () => absentNow(md) }) : el("span"),
+        el("div", { class: "row-actions" }, [
         md.stop ? el("button", { type: "button", class: "stop-btn", text: "■ 停止", onclick: () => { mut((s) => md.stop(s)); closeSheet(); } }) : null,
         md.startNow ? el("button", { type: "button", class: "primary", text: "▶ いま開始", onclick: () => { closeSheet(); md.startNow(); } }) : null
       ])]) : null);
@@ -930,7 +942,8 @@
       el("div", { class: "row-end" }, [
         el("div", { class: "row-actions" }, [
           md.remove ? el("button", { type: "button", class: "danger", text: md.remove.label, onclick: () => { mut((s) => md.remove.run(s, Object.assign({}, cur))); closeSheet(); } }) : null,
-          md.away ? el("button", { type: "button", text: "離席にする", onclick: () => { mut((s) => md.away(s)); closeSheet(); } }) : null
+          md.away ? el("button", { type: "button", text: "離席にする", onclick: () => { mut((s) => md.away(s)); closeSheet(); } }) : null,
+          md.absent ? el("button", { type: "button", text: "欠席", title: "この会議を出さない（同期し直しても戻りません）", onclick: () => absentNow(md) }) : null
         ]),
         el("div", { class: "row-actions" }, [
           md.stop ? el("button", { type: "button", class: "stop-btn", text: "■ 停止", onclick: () => { mut((s) => { md.save(s, Object.assign({}, cur, { name: cur.name || md.draft.name })); md.stop(s); }); closeSheet(); } }) : null,
